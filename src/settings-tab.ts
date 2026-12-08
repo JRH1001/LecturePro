@@ -1,17 +1,24 @@
 import { App, PluginSettingTab, Setting, TextComponent } from "obsidian";
 import type LecturePro from "./main";
-import { DEFAULT_ROLES, PALETTE, Role, Settings } from "./core";
+import { DEFAULT_ROLES, PALETTE, ROLE_LIST, Role, Settings, cloneRoles } from "./core";
+import { Key, t } from "./i18n";
+import { renderAiSettings } from "./settings-ai";
 import { KEY_ID, PASS_ID } from "./secrets";
+import { secretField } from "./ui";
+import { parseTerms } from "./math";
 
-const ROLE_LABELS: Record<Role, string> = {
-	h0: "Titel der Zusammenfassung (h0)",
-	h1: "Überschrift 1",
-	h2: "Überschrift 2",
-	h3: "Überschrift 3",
-	h4: "Überschrift 4",
-	fact: "Fakt (Stichpunkt)",
-	example: "Beispiel (Stichpunkt mit „Bsp.:“)",
-	ignore: "Ignorieren",
+const ROLE_LABELS: Record<Role, Key> = {
+	h0: "roleH0",
+	h1: "roleH1",
+	h2: "roleH2",
+	h3: "roleH3",
+	h4: "roleH4",
+	fact: "roleFact",
+	bold: "roleBold",
+	definition: "roleDefinition",
+	example: "roleExample",
+	question: "roleQuestion",
+	ignore: "roleIgnore",
 };
 
 export class LectureSettings extends PluginSettingTab {
@@ -22,8 +29,11 @@ export class LectureSettings extends PluginSettingTab {
 	display() {
 		const el = this.containerEl;
 		el.empty();
+		this.language(el);
 		this.connection(el);
 		this.general(el);
+		renderAiSettings(this.app, this.p, el, () => this.display());
+		this.formulas(el);
 		this.colors(el);
 	}
 
@@ -31,7 +41,7 @@ export class LectureSettings extends PluginSettingTab {
 		return this.p.settings;
 	}
 
-	/** Eintrag speichern, sobald sich das Feld ändert. */
+	/** Save as soon as a field changes. */
 	private persist(apply: () => void) {
 		return () => {
 			apply();
@@ -39,27 +49,38 @@ export class LectureSettings extends PluginSettingTab {
 		};
 	}
 
-	/** Passwortfeld, dessen Wert im SecretStorage liegt statt in data.json. */
-	private secretField(setting: Setting, id: string, trim = false) {
-		setting.addText((t) => {
-			t.inputEl.type = "password";
-			t.setValue(this.app.secretStorage.getSecret(id) ?? "").onChange((v) => this.app.secretStorage.setSecret(id, trim ? v.trim() : v));
-		});
+	// ---------- language ----------
+
+	private language(el: HTMLElement) {
+		new Setting(el)
+			.setName(t("setLanguage"))
+			.setDesc(t("setLanguageDesc"))
+			.addDropdown((d) =>
+				d
+					.addOption("auto", t("langAuto"))
+					.addOption("de", "Deutsch")
+					.addOption("en", "English")
+					.setValue(this.s.language)
+					.onChange(async (v) => {
+						this.s.language = v as Settings["language"];
+						this.p.applyLanguage(this.s.language);
+						await this.p.save();
+						this.display(); // redraw in the new language
+					})
+			);
 	}
 
-	// ---------- Verbindung ----------
+	// ---------- connection ----------
 
 	private connection(el: HTMLElement) {
 		const s = this.s;
 		let userIdField: TextComponent | undefined;
 
 		new Setting(el)
-			.setName("Zotero-Verbindung")
-			.setDesc(
-				"Lokal: Zotero am PC muss laufen (Einstellungen → Erweitert → andere Anwendungen erlauben). Web: funktioniert auch am Handy und ist die richtige Wahl, wenn du mit Zotflow markierst (liest die Zotero-Cloud, sobald Zotflow gesynct hat)."
-			)
+			.setName(t("connName"))
+			.setDesc(t("connDesc"))
 			.addDropdown((d) =>
-				d.addOption("local", "Lokal (PC)").addOption("web", "Web (API-Key)").setValue(s.mode).onChange(async (v) => {
+				d.addOption("local", t("modeLocal")).addOption("web", t("modeWeb")).setValue(s.mode).onChange(async (v) => {
 					s.mode = v as Settings["mode"];
 					await this.p.save();
 					this.display();
@@ -67,30 +88,26 @@ export class LectureSettings extends PluginSettingTab {
 			);
 
 		if (s.mode === "web") {
-			this.secretField(
-				new Setting(el).setName("Zotero API-Key (nur Lesen reicht)").setDesc("Wird sicher in Obsidians SecretStorage abgelegt (pro Gerät, nicht im Vault)."),
-				KEY_ID,
-				true
-			);
-			new Setting(el).setName("Zotero User-ID").setDesc("Wird beim Verbindungstest automatisch aus dem Key ermittelt.").addText((t) => {
-				userIdField = t;
-				t.setValue(s.userId).onChange(this.persist(() => (s.userId = t.getValue().trim())));
+			secretField(this.app, new Setting(el).setName(t("keyName")).setDesc(t("keyDesc")), KEY_ID, true);
+			new Setting(el).setName(t("userIdName")).setDesc(t("userIdDesc")).addText((tx) => {
+				userIdField = tx;
+				tx.setValue(s.userId).onChange(this.persist(() => (s.userId = tx.getValue().trim())));
 			});
 			new Setting(el)
-				.setName("WebDAV-URL (optional)")
-				.setDesc("Nur wenn Zotero Dateien per WebDAV synchronisiert – dieselbe URL wie in Zotero (ohne /zotero). Nötig für Bilder und Kapitel im Web-Modus.")
-				.addText((t) => t.setPlaceholder("https://…").setValue(s.webdavUrl).onChange(this.persist(() => (s.webdavUrl = t.getValue()))));
-			new Setting(el).setName("WebDAV-Benutzer").addText((t) => t.setValue(s.webdavUser).onChange(this.persist(() => (s.webdavUser = t.getValue()))));
-			this.secretField(new Setting(el).setName("WebDAV-Passwort"), PASS_ID);
+				.setName(t("davUrlName"))
+				.setDesc(t("davUrlDesc"))
+				.addText((tx) => tx.setPlaceholder("https://…").setValue(s.webdavUrl).onChange(this.persist(() => (s.webdavUrl = tx.getValue()))));
+			new Setting(el).setName(t("davUser")).addText((tx) => tx.setValue(s.webdavUser).onChange(this.persist(() => (s.webdavUser = tx.getValue()))));
+			secretField(this.app, new Setting(el).setName(t("davPass")), PASS_ID);
 		}
 
 		const result = createDiv();
 		new Setting(el)
-			.setName("Verbindung testen")
-			.setDesc("Prüft Zotero, Markierungen und Dateizugriff (inkl. WebDAV) in einem Schritt.")
+			.setName(t("testName"))
+			.setDesc(t("testDesc"))
 			.addButton((b) =>
-				b.setButtonText("Testen").setCta().onClick(async () => {
-					b.setDisabled(true).setButtonText("Teste …");
+				b.setButtonText(t("testBtn")).setCta().onClick(async () => {
+					b.setDisabled(true).setButtonText(t("testing"));
 					result.empty();
 					const checks = await this.p.client.test((id) => {
 						s.userId = id;
@@ -99,41 +116,64 @@ export class LectureSettings extends PluginSettingTab {
 					});
 					for (const c of checks)
 						result.createDiv({ text: `${c.ok ? "✓" : "✗"} ${c.text}`, attr: { style: `color:var(--text-${c.ok ? "success" : "error"});margin:.2em 0` } });
-					b.setDisabled(false).setButtonText("Testen");
+					b.setDisabled(false).setButtonText(t("testBtn"));
 				})
 			);
 		el.appendChild(result);
 	}
 
-	// ---------- Allgemeines ----------
+	// ---------- general ----------
 
 	private general(el: HTMLElement) {
 		const s = this.s;
-		new Setting(el).setName("Zielordner").addText((t) => t.setValue(s.folder).onChange(this.persist(() => (s.folder = t.getValue()))));
-		new Setting(el)
-			.setName("Standard-Tags")
-			.setDesc("Zusätzlich werden Tags des Zotero-Eintrags übernommen. Weitere Optionen (Bereich, Bilder, Bildauflösung, Seitenverweise …) stehen im Export-Dialog unter „Erweitert“.")
-			.addText((t) => t.setValue(s.tags).onChange(this.persist(() => (s.tags = t.getValue()))));
+		new Setting(el).setName(t("optFolder")).addText((tx) => tx.setValue(s.folder).onChange(this.persist(() => (s.folder = tx.getValue()))));
+		new Setting(el).setName(t("tagsName")).setDesc(t("tagsDesc")).addText((tx) => tx.setValue(s.tags).onChange(this.persist(() => (s.tags = tx.getValue()))));
 	}
 
-	// ---------- Farben ----------
+	// ---------- formulas ----------
+
+	/** Extra notation to recognize (integrals, own abbreviations ...): one entry per line, optionally "term => \\latex". */
+	private formulas(el: HTMLElement) {
+		const o = this.s.export;
+		new Setting(el).setName(t("formulasTitle")).setDesc(t("formulasDesc")).setHeading();
+		const row = new Setting(el).setName(t("termsName")).setDesc(t("termsDesc", parseTerms(o.mathTerms).length));
+		row.addTextArea((tx) => {
+			tx.setPlaceholder(t("termsPlaceholder")).setValue(o.mathTerms);
+			tx.inputEl.rows = 7;
+			tx.inputEl.style.width = "100%";
+			tx.onChange(
+				this.persist(() => {
+					o.mathTerms = tx.getValue();
+					row.setDesc(t("termsDesc", parseTerms(o.mathTerms).length));
+				})
+			);
+		});
+		row.settingEl.style.flexWrap = "wrap";
+	}
+
+	// ---------- colors ----------
 
 	private colors(el: HTMLElement) {
 		const s = this.s;
-		new Setting(el).setName("Farben").setHeading();
-		PALETTE.forEach((c, i) => {
-			const row = new Setting(el).setName(`Taste ${i + 1} · ${c.name}`);
-			row.nameEl.prepend(createSpan({ attr: { style: `display:inline-block;width:.8em;height:.8em;border-radius:50%;margin-right:.5em;background:${c.hex}` } }));
-			row.addDropdown((d) => {
-				for (const r of Object.keys(ROLE_LABELS) as Role[]) d.addOption(r, ROLE_LABELS[r]);
-				d.setValue(s.roles[c.hex] ?? "fact").onChange(this.persist(() => (s.roles[c.hex] = d.getValue() as Role)));
+		for (const [kind, title, desc] of [
+			["highlight", "colorsHighlight", "colorsHighlightDesc"],
+			["underline", "colorsUnderline", "colorsUnderlineDesc"],
+		] as const) {
+			new Setting(el).setName(t(title)).setDesc(t(desc)).setHeading();
+			PALETTE.forEach((c, i) => {
+				const row = new Setting(el).setName(t("keyLabel", i + 1, t(c.name)));
+				row.nameEl.prepend(createSpan({ attr: { style: `display:inline-block;width:.8em;height:.8em;border-radius:50%;margin-right:.5em;background:${c.hex}` } }));
+				row.addDropdown((d) => {
+					for (const r of ROLE_LIST) d.addOption(r, t(ROLE_LABELS[r]));
+					d.setValue(s.roles[kind][c.hex] ?? "fact").onChange(this.persist(() => (s.roles[kind][c.hex] = d.getValue() as Role)));
+				});
 			});
-		});
+		}
 		new Setting(el)
-			.setDesc("„Taste“ = Ziffer im Reader bei aktivem Markieren-Werkzeug (Zotflow-Reader).")
+			.setDesc(t("colorsNote"))
 			.addButton((b) =>
-				b.setButtonText("Farben zurücksetzen").onClick(async () => {
-					s.roles = { ...DEFAULT_ROLES };
+				b.setButtonText(t("colorsReset")).onClick(async () => {
+					s.roles = cloneRoles(DEFAULT_ROLES);
 					await this.p.save();
 					this.display();
 				})

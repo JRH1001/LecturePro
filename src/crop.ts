@@ -1,16 +1,16 @@
-/** Minimale Canvas-Schnittstelle (Browser-Canvas in Obsidian, @napi-rs/canvas in den Tests). */
+/** Minimal canvas interface (browser canvas in Obsidian, @napi-rs/canvas in the tests). */
 export interface CanvasLike {
 	width: number;
 	height: number;
 	getContext(type: "2d"): any;
 }
 
-const PAD = 4; // Rand um den Ausschnitt in PDF-Punkten
-const MAX_PIXELS = 16_000_000; // Schutz vor zu großen Canvas (v. a. mobil)
+const PAD = 4; // margin around the crop in PDF points
+const MAX_PIXELS = 16_000_000; // guard against oversized canvases (mainly mobile)
 
 type Matrix = number[]; // pdf.js-Viewport-Matrix [a, b, c, d, e, f]
 
-/** Umschließendes Rechteck der Ausschnittsecken im Viewport (rotationssicher; ohne versionsabhängige pdf.js-Helfer). */
+/** Bounding box of the crop corners in viewport space (rotation-safe; avoids version-dependent pdf.js helpers). */
 function viewportBounds(t: Matrix, rect: number[]) {
 	const [x1, y1, x2, y2] = rect;
 	const pts = [[x1, y1], [x1, y2], [x2, y1], [x2, y2]].map(([x, y]) => [t[0] * x + t[2] * y + t[4], t[1] * x + t[3] * y + t[5]]);
@@ -20,8 +20,8 @@ function viewportBounds(t: Matrix, rect: number[]) {
 }
 
 /**
- * Rendert nur den Ausschnitt `rect` (PDF-Koordinaten) mit `scale` Pixeln pro PDF-Punkt (72 dpi × scale).
- * Wird die Pixelzahl zu groß, sinkt die Auflösung automatisch.
+ * Renders only the region `rect` (PDF coordinates) at `scale` pixels per PDF point (72 dpi × scale).
+ * If the pixel count gets too large, the resolution is reduced automatically.
  */
 export async function renderRegion(
 	doc: any,
@@ -44,7 +44,7 @@ export async function renderRegion(
 			canvas,
 			canvasContext: canvas.getContext("2d"),
 			viewport: vp,
-			transform: [1, 0, 0, 1, -(b.minX - PAD * s), -(b.minY - PAD * s)], // Ausschnitt in die Canvas-Ecke schieben
+			transform: [1, 0, 0, 1, -(b.minX - PAD * s), -(b.minY - PAD * s)], // shift the region into the canvas corner
 			background: "#ffffff",
 		}).promise;
 		return canvas;

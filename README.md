@@ -1,80 +1,166 @@
 # Lecture Pro
 
-English version coming soon. Yeah i know credits for Claude, but its working so far, so what do you want more :)
+Zotero highlights → a ready-made lecture summary in Obsidian. No AI, fully algorithmic.
 
-Zotero-Markierungen → fertige Vorlesungs-Zusammenfassung in Obsidian. Ohne KI, rein algorithmisch.
+🇩🇪 [Deutsche Version](README.de.md) · The interface and the generated notes come in **English and German** (setting “Language”, default: same as Obsidian).
 
 ## Installation
-1. Ordner `lecture-pro` (enthält `main.js` + `manifest.json`) nach `<Vault>/.obsidian/plugins/` kopieren.
-2. Obsidian: Einstellungen → Community-Plugins → *Lecture Pro* aktivieren.
-3. Verbindung (Plugin-Einstellungen), danach immer **„Verbindung testen“** klicken:
-   - **Zotflow-Reader / Handy / Tablet:** Modus **Web**. Nur den Lese-API-Key einfügen (zotero.org/settings/keys) – die User-ID trägt der Test automatisch ein.
-   - **Zotero-Dateien per WebDAV:** zusätzlich WebDAV-URL (wie in Zotero, ohne `/zotero`), Benutzer, Passwort eintragen. Nötig für Bilder im Web-Modus; der Test prüft die Datei der letzten Vorlesung auf dem Server.
-   - **Zotero-Reader am PC:** Modus **Lokal**; in Zotero Einstellungen → Erweitert → „Andere Anwendungen auf diesem Computer dürfen mit Zotero kommunizieren“ aktivieren. Bilder werden von der Platte gelesen (WebDAV egal).
-   - API-Key und WebDAV-Passwort liegen in Obsidians SecretStorage (pro Gerät, nicht im Vault/data.json) – am zweiten Gerät neu eintragen.
+1. Download `main.js` and `manifest.json` from the [latest release](../../releases/latest) into a new folder `<vault>/.obsidian/plugins/lecture-pro/` (or install with [BRAT](https://github.com/TfTHacker/obsidian42-brat) using this repository, or build from source, see Development).
+2. Obsidian: Settings → Community plugins → enable *Lecture Pro*.
+3. Pick a language (Settings → Lecture Pro → Language; “Automatic” follows Obsidian). It also applies to the generated notes (“Ex.:” / “Bsp.:”, source footer, date format) and to the default tags/folder on first start.
+4. Connection (plugin settings), then always click **“Test connection”**:
+   - **Zotflow reader / phone / tablet:** mode **Web**. Just paste a read-only API key (zotero.org/settings/keys) – the test fills in the user ID automatically.
+   - **Zotero files on WebDAV:** additionally enter the WebDAV URL (as in Zotero, without `/zotero`), user and password. Needed for images in web mode; the test checks the file of your latest lecture on the server.
+   - **Zotero reader on desktop:** mode **Local**; in Zotero go to Settings → Advanced and enable “Allow other applications on this computer to communicate with Zotero”. Images are read from disk (WebDAV does not matter).
+   - API key and WebDAV password are stored in Obsidian’s SecretStorage (per device, not in the vault/data.json) – enter them again on a second device.
 
-## Farben = Hierarchie (Taste = Ziffer im Reader)
-| Taste | Farbe | Rolle |
+## Colors: highlights = structure, underlines = content
+Filled highlights quickly cover a page; underlines keep it readable. So the two tools carry different meanings. Zotero keeps a separate color palette per tool, and the same digits (**1–8**) switch the color in both. Everything is changeable per tool in the settings, and any color can get any role (e.g. an underline color as a heading).
+
+**Highlights (Alt+1) – structure**
+| Key | Color | Role |
 |---|---|---|
-| 1 | Gelb | Fakt → Stichpunkt (Standardfarbe) |
-| 2 | Rot | Überschrift 1 |
-| 3 | Grün | Überschrift 2 |
-| 4 | Blau | Überschrift 3 |
-| 5 | Violett | Überschrift 4 |
-| 6 | Magenta | Beispiel → Stichpunkt mit „**Bsp.:**“ |
-| 7 | Orange | **Titel (h0)** = Haupt-Thema: gibt der Notiz den Namen (keine Überschrift im Text). Mehrere Titel in einem PDF (Buch) → im Export-Dialog unter „Abschnitte“ **auswählbar** |
-| 8 | Grau | wird ignoriert |
+| 1 | Yellow | Heading 1 |
+| 2 | Red | Heading 2 |
+| 3 | Green | Heading 3 |
+| 4 | Blue | Heading 4 |
+| 5 | Purple | Fact (fallback) |
+| 6 | Magenta | Example (fallback) |
+| 7 | Orange | **Title (h0)** = main topic: names the note (no heading in the text). Several titles in one PDF (book) → **selectable** in the export dialog under “Sections” |
+| 8 | Gray | ignored |
 
-Alles in den Einstellungen änderbar (inkl. „Zurücksetzen“).
+**Underlines (Alt+2) – content**
+| Key | Color | Role |
+|---|---|---|
+| 1 | Yellow | **Fact** → bullet (default) |
+| 2 | Red | **Bold** → `**important**` |
+| 3 | Green | **Example** → bullet with “**Ex.:**” |
+| 4 | Blue | **Definition** → bullet with “**Def.:**” |
+| 5 | Purple | **Open question** → checkbox task `- [ ] **Question:** …` (collect them with Obsidian search or the Tasks plugin) |
+| 6, 7 | Magenta, Orange | Fact |
+| 8 | Gray | ignored |
 
-## Workflow in der Vorlesung
-1. **Alt+1** → Markieren-Werkzeug, **1** → Gelb. Ab jetzt nur noch markieren.
-2. Neue Folie/Thema: Taste **2–5** → Folientitel markieren → Taste **1** zurück zu Gelb.
-3. Fakt = markieren. Beispiel: **6**, markieren, **1**.
-4. Prof sagt etwas Zusätzliches: Markierung anklicken → Kommentar.
-5. Abschweifung: **Alt+3** (Sticky Note) an die Stelle setzen. Zeile 1 `!Überschrift`, dann `- Punkt` pro Zeile.
-6. Bild: **Alt+5** (Rechteck) um den Ausschnitt; Kommentar = Bildunterschrift (Farbe egal).
+## Workflow during the lecture
+1. **Alt+2** → underline tool, **1** → yellow. From now on just underline facts – the PDF stays readable.
+2. Bold / example / definition / open question: key **2 / 3 / 4 / 5**, underline, key **1** back to yellow.
+3. New slide/topic: **Alt+1** (highlight tool), key **1–4** for the heading level, mark the slide title, **Alt+2** back to underlining. Tip: highlight the slide titles *before* the lecture, then you never leave the underline tool.
+4. The professor says something extra: click the annotation → add a comment.
+5. Digression: **Alt+3** (sticky note) at the spot. Line 1 `!Heading`, then one `- point` per line.
+6. Image: **Alt+5** (rectangle) around the region; comment = caption (any color).
 
-*Die Tastenkürzel stammen aus dem Quellcode des Zotero-Readers (Zotflow-Fork) und sollten im Reader kurz gegengetestet werden. Am Tablet tippst du die Farben in der Werkzeugleiste.*
+*The shortcuts come from the source code of the Zotero reader (Zotflow fork) and should be double-checked in the reader – in particular whether each tool remembers its own color when you switch back. On a tablet you tap the colors in the toolbar.*
 
-Nach der Vorlesung: Ribbon-Icon 🎓 oder Befehl **„Vorlesung aus Zotero importieren“** → Enter (zuletzt bearbeitete PDF steht oben). Die Notiz wird neu angelegt, bestehende Notizen werden **nie überschrieben**.
+After the lecture: ribbon icon 🎓 or command **“Import lecture from Zotero”** → Enter (the most recently edited PDF is on top). The note is newly created; existing notes are **never overwritten**.
 
-## Export-Dialog
-Nach der Auswahl der Vorlesung erscheint ein Dialog. **Enter = sofort erstellen** (eine Notiz mit allen Markierungen). Darunter, eingeklappt, **„Erweitert“**. Der **Bereich** bestimmt, was entsteht:
+## Export dialog
+After picking the lecture a dialog appears. **Enter = create right away** (one note with all annotations). Below, collapsed, **“Advanced”**. The **scope** decides what is created:
 
-| Bereich | Ergebnis |
+| Scope | Result |
 |---|---|
-| **Alles** | eine Notiz. Name = einzige Titel-Markierung (Taste 7), sonst PDF-Name |
-| **Seiten** | eine Notiz aus PDF-Seitenzahlen, z. B. `1-5, 8, 12-` („12-“ = bis Ende) |
-| **Abschnitte** | **du wählst per Häkchen**, welche Abschnitte exportiert werden – je Abschnitt eine Notiz, Dateiname = Abschnittstitel |
+| **Everything** | one note. Name = the only title highlight (key 7), otherwise the PDF name |
+| **Pages** | one note from PDF page numbers, e.g. `1-5, 8, 12-` (“12-” = to the end) |
+| **Sections** | **you tick** which sections to export – one note per section, file name = section title |
 
-**Abschnitte** stammen wahlweise aus den **Titel-Markierungen** (Taste 7; Inhalt vor dem ersten Titel = „… (Vorspann)“) oder aus dem **Inhaltsverzeichnis des PDFs** (Lesezeichen; Ebene wählbar, das PDF wird dafür geladen). Es ist nichts vorgewählt, außer es gibt nur einen Abschnitt mit Inhalt. Für **eine gemeinsame Notiz aus mehreren Kapiteln** nimm „Seiten“.
+**Sections** come either from the **title highlights** (key 7; content before the first title = “… (Preamble)”) or from the **table of contents of the PDF** (bookmarks; level selectable, the PDF is loaded for this). Nothing is preselected unless only one section has content. For **one combined note from several chapters** use “Pages”.
 
-Weitere Optionen (werden als Standardwerte gemerkt): Bilder einbinden · **Bildauflösung** (Niedrig 144 dpi · Standard 216 dpi · Hoch 288 dpi · Sehr hoch 432 dpi; zu große Ausschnitte werden automatisch begrenzt) · Seitenverweise (keine / an Überschriften / an jedem Punkt) · Quellen-Fußzeile · Zotero-Tags übernehmen · Zielordner · Notiz öffnen.
+More options (remembered as defaults): include images · **image resolution** (Low 144 dpi · Standard 216 dpi · High 288 dpi · Very high 432 dpi; oversized crops are limited automatically) · page links (none / on headings / on every bullet) · source footer · use Zotero tags · target folder · open note.
 
-## Ausgabeformat (wie in den Mitschriften)
-`# Überschrift 1` ist eine echte Überschrift. Ebene 2–4 sind **eingerückte Listen-Überschriften** (`- ## …`, `\t- ### …`, `\t\t- #### …`), der Inhalt rückt jeweils eine Stufe darunter – so lässt sich alles in Obsidian einklappen.
+## Formulas as LaTeX
+No time to type perfect LaTeX during a lecture? Type it sloppily (or not at all) and let the plugin clean it up. Both steps run on export, in the highlights, comments and notes:
 
-## Regeln
-- Reihenfolge = Position im PDF, nicht Zeitpunkt des Markierens.
-- Sticky Note `!Titel` = neue Überschrift, eine Ebene unter der aktuellen; alles danach landet darunter, bis die nächste Überschrift kommt.
-- Sticky-Zeilen: `- ` am Zeilenanfang = Stichpunkt (Einrückung = Unterpunkt); `->` und andere Symbole bleiben Text; normale Zeilen werden ebenfalls Stichpunkte.
-- Text-Box-Markierungen verhalten sich wie Sticky Notes.
-- Bilder werden aus dem PDF geschnitten (Attachment-Ordner nach deinen Obsidian-Einstellungen).
-- Am Ende: Link zur PDF in Zotero, Datum der ersten Markierung, Seitenbereich. Zotero-Tags der PDF werden zu `#Tags`.
+1. **Rule based, instant, no AI** (on by default, “Format formulas as LaTeX automatically”): recognizes `x^{1-p}`, `\sum_{i=1}^{n} x_i`, `E = mc^2`, `p<1`, `x_i`, `(a+b)^2 = a^2 + 2ab + b^2` as well as PDF leftovers like `x²`, `σ²`, `∑`, `≤`, `√` and writes them as `$…$`. Unicode symbols and Greek letters become LaTeX commands, spelled-out `alpha` inside a formula becomes `\alpha`, `%` becomes `\%` (it would start a MathJax comment). Prose, `snake_case`, code, links and anything already in `$…$` are left alone; running it twice changes nothing.
+2. **AI for the rest** (on by default, “Format remaining formulas with AI”, needs a chat model such as Ollama / Hugging Face / OpenAI-compatible – not T5): passages that still contain formula-like content afterwards (`alpha <= 1`, `sum x_i`, `U = R I`, formulas torn apart by the PDF such as `x 1−p`) go to the model with the instruction to **only change the notation**. This also works when “AI rewriting” is off, and covers every kind of passage (open questions, short comments, …). If nothing is left over, no model is called.
 
-## Entwicklung
-`npm i && npm test && npm run build`. Lizenz: MIT.
+**Your own terms** (Settings → Lecture Pro → Formulas): one entry per line, either `term` or `term => \latex`, e.g. `integral => \int`, `int => \int`, `lim => \lim`, `dx`. Case does not matter, one word per term, `#` starts a comment. With a LaTeX target the term is replaced inside recognized formulas (`int_0^1 f(x) dx` → `$\int_0^1 f(x) dx$`) and the AI may write it that way (`integral` = `int` = `\int` = `∫` for the safety net). A term without target is a hint: passages containing it go to the AI, and inside a formula it stays as typed. A term alone in prose is never turned into a formula by the rules.
 
-| Datei | Aufgabe |
+**Safety net:** the answer is only used if, after ignoring the notation (`x²` = `x^{2}`, `∑` = `\sum`, `1/n` = `\frac{1}{n}`), the words, letters and numbers are identical, the `$` are balanced and no `$$` block or `\( \)` appears. Otherwise the original is kept. The review dialog shows the changes like any other AI change.
+
+## AI rewriting (optional)
+Off by default. On export, each highlighted **fact and example** can be rewritten on its own, so that a fragment you marked in the middle of a sentence becomes grammatical and understandable without the PDF. Enable it in the export dialog (“Advanced → AI rewriting”); configure it under Settings → Lecture Pro → AI rewriting.
+
+**Which style? (analysis of the four German note-taking styles)**
+
+| Style | Verdict |
 |---|---|
-| `core.ts` | Einstellungen, Farbrollen, Annotationen → Notiz (Markdown) |
-| `sections.ts` | Seiten, Kapitel, Titel-Markierungen, Abschnittsauswahl |
-| `crop.ts` | Bildausschnitt rendern (Auflösung, Pixel-Obergrenze) |
-| `outline.ts`, `zip.ts` | PDF-Inhaltsverzeichnis, WebDAV-Zip entpacken |
-| `zotero.ts` | Zotero-Zugriff (lokal/Web/WebDAV), Verbindungstest |
-| `pdf.ts` | PDF öffnen (Obsidians pdf.js) |
-| `exporter.ts` | Notizen und Bilder ins Vault schreiben |
-| `modals.ts`, `settings-tab.ts`, `main.ts` | Oberfläche und Plugin-Ablauf |
+| Telegram style (only content words) | **not offered** – drops too much; relations (“causes”, “is limited by”) become ambiguous |
+| Nominal style (nouns instead of verbs) | used for **headings** – ideal for titles, but hides the relation in facts |
+| Elliptical + block style (drop what the reader can restore, keep the key verb/relation) | **default for facts and examples** (“Bullet”) – compact, still correct and standalone |
+| Complete sentence | optional (“Full sentence”) – safest for standalone reading, but longest |
 
-Tests (`test/`) laufen ohne Obsidian, auch gegen echte PDFs (Lesezeichen, Bildausschnitt).
+**Providers** (choose under *Provider*; the model is selectable, “Choose” lists what the server offers):
+- **Ollama (local)** – recommended; everything stays on your computer. Tuned for **Qwen 3.5 35B-A3B** (`qwen3.5:35b-a3b`: fast because only about 3B parameters are active per token, but the whole model must fit in memory) and **Gemma 4** (`gemma4:12b`, `gemma4:26b`, `gemma4:e4b`, `gemma4:31b`) – see “Model profiles”. Pick one under *Model preset*, then run `ollama pull <name>` once.
+- **Hugging Face (Inference Providers)** – OpenAI-compatible chat router (`router.huggingface.co/v1`), needs a token with the “Make calls to Inference Providers” permission. The highlighted text is sent to Hugging Face.
+- **OpenAI-compatible server** – LM Studio, llama.cpp server, vLLM, …
+- **T5 (local, Python server)** – see below; runs T5-family models fully on your computer.
+- **T5 / text-to-text endpoint (experimental)** – posts `{"inputs": …}` to an endpoint URL (`{model}` is replaced), e.g. your own Hugging Face Inference Endpoint. Honest note: the free HF router usually no longer serves T5, I could not confirm T5 in Ollama, and Flan-T5 is weak for German and tends to copy the prompt – instruction-tuned chat models are the better choice for this task.
+
+### Local T5 (own computer, no cloud)
+Provider **“T5 (local, Python server)”** runs a T5-family model on your computer. The plugin ships a small server (`t5_server.py`, listens on `127.0.0.1` only) and starts it for you (desktop app only).
+
+1. Install Python 3 and, once, the packages: `python -m pip install transformers torch sentencepiece`
+2. Settings → Lecture Pro → AI rewriting → Provider **T5 (local, Python server)**, pick a model (default `google/flan-t5-base`; better: `google/flan-t5-large`; multilingual: `bigscience/mt0-large`; or a local folder with your own fine-tuned T5).
+3. **Check the Python setup** (tells you which package is missing), then **Test model**. The first start downloads the model once (flan-t5-base ≈ 1 GB, large ≈ 3 GB) – a progress message shows the time.
+4. With “Start the server automatically” (default) the server starts on the first export with AI rewriting and stops when Obsidian closes; otherwise use Start/Stop in the settings.
+
+Everything stays on your computer; no text is sent anywhere. If the server cannot start (missing package, port in use, model not found), the message says why and the note is exported with the original text. Honest note on quality: Flan-T5 follows instructions but is clearly weaker than modern chat models, especially for German – try `bigscience/mt0-large` or an Ollama model if the results disappoint. The guards (numbers, formulas, abbreviations) apply to every provider.
+
+**Model profiles (Qwen 3 / 3.5, Gemma 4):** the model name is recognized automatically (override under *Model profile*) and the requests are tuned for that family:
+- **Thinking off** for Qwen 3 / 3.5, which think by default (Ollama `think: false`; for OpenAI-compatible servers `chat_template_kwargs.enable_thinking = false`, and if a server rejects such fields the request is repeated plainly with a larger token budget). Gemma 4 thinks only on request, nothing to switch off.
+- **Sampling:** the first attempt is nearly deterministic (temperature 0.3; it is cached and compared in the review), “Rewrite again” uses the vendors’ own recommendations – Qwen temperature 0.7 / top_p 0.8 / top_k 20, Gemma 4 temperature 1.0 / top_p 0.95 / top_k 64. The recommended presence penalty for Qwen is deliberately left out: for a 15-word rewrite it would push the model away from reusing the passage’s own terms.
+- **Ollama:** a small fixed context (4096 tokens; large defaults waste memory and a changed context reloads the model) and the model stays loaded for 30 minutes (loading a 20 GB model per passage would be absurd).
+- Answers wrapped in markdown (`**…**`) are unwrapped. All other models are sent exactly as before.
+
+**What gets rewritten:** facts and examples by default; headings (nominal style), comments/image captions and sticky-note lines can be added in the settings. Passages shorter than N words (default 3) are skipped.
+
+**Activity center (on by default, “Activity center while the AI works” in the export dialog):** the dialog opens as soon as the AI starts and shows what is going on – the phase (e.g. “Starting the local server …”), a progress bar, **elapsed time, average time per passage, estimated time left**, the counts (rewritten / unchanged / failed / by hand) and the model. All passages that go to the model are listed up front and fill with their **results as soon as they are ready**. You can **edit any passage by hand right away** while the rest is still running – a passage you wrote yourself is no longer given to the model, and your wording is never overwritten. Buttons: *Stop* (running passages finish, the rest stays as it was), *Minimize* (a notice shows the progress; click it, or use the command **Open activity center**, to come back), *Stop and save*. The command also lists the **recent activity** of this session (note, outcome, duration, counts). Without a review at the end (“Review AI changes before saving” off) the dialog closes by itself when the AI is done, and your hand edits are saved; if the AI cannot be reached it says why, and you can still save the originals plus your edits. Switch the center off to get a plain progress notice and the review only after the AI is done.
+
+**Review before saving (on by default):** when the AI is done, the activity center (or, with the center off, a dialog) shows **the original on the left and the AI version on the right, with the changes marked** (removed words struck through on the left, added words highlighted on the right). Per passage you can **use** it, **edit** it by hand, or have it **rewritten again** (a new wording, never a repeat of an earlier one). Buttons: *Save note*, *Use originals* (discard the AI result) and *Cancel*. Your decisions are remembered for the session, so a re-export proposes your final wording. Switch it off in the export dialog (“Review AI changes before saving”) to save the AI result directly.
+
+**Safety net (no hallucinated notes):** the model gets one passage at a time (plus the nearest heading as context) with temperature 0. The answer is only used if numbers, formulas, symbols and ALL-CAPS abbreviations of the original survive, no new numbers appear, and it is not a refusal, an echo of the prompt or absurdly long – otherwise the **original text is kept**. If the provider is unreachable, the note is exported with the originals. Optionally keep the original as a hidden `%%comment%%`. “Test model” in the settings rewrites a sample sentence. Results are cached for the session, so re-exports are instant.
+
+## Output format (like hand-written notes)
+`# Heading 1` is a real heading. Levels 2–4 are **indented list headings** (`- ## …`, `\t- ### …`, `\t\t- #### …`), and the content is indented one step below – so everything can be folded in Obsidian.
+
+## Rules
+- Order = position in the PDF, not the time of highlighting.
+- Sticky note `!Heading` = new heading one level below the current one; everything after it goes under it until the next heading.
+- Sticky note lines: `- ` at the start of a line = bullet (indentation = sub-bullet); `->` and other symbols stay plain text; plain lines become bullets as well.
+- Text-box annotations behave like sticky notes.
+- One highlight/underline over **several bullet points** is split into separate bullets: the text before the first bullet becomes the parent, the items are nested under it (a selection that starts with a bullet gives sibling bullets). Text that PDFs capture twice or cut off at the edges (“A B C … A B C.”, “… Messverfahren gnetische Messverfahren”, “Doppler-basierte • Doppler-basierte Messverfahren”) is cleaned up. “•”, “●”, “▪”, “➢” and the Symbol/Wingdings bullets are recognized; hyphens, dashes and “·” are not (formulas!). Switch it off in the export dialog (“Split bullet lists”). Limits: a selection that starts in the middle of a word keeps its stub (“gt den …”), and a lead-in is only nested if it comes first in the selection.
+- Settings → Colors: one table for highlights, one for underlines (roles: title, heading 1–4, fact, bold, definition, example, open question, ignore). Old settings are migrated; an untouched old table becomes the new defaults.
+- Images are cropped from the PDF (attachment folder follows your Obsidian settings).
+- At the end: link to the PDF in Zotero, date of the first highlight, page range. The PDF’s Zotero tags become `#tags`.
+
+## Development
+`npm ci && npm test && npm run build` (details: [CONTRIBUTING.md](CONTRIBUTING.md), changes: [CHANGELOG.md](CHANGELOG.md)). License: MIT.
+
+```
+.github/            CI (tests + build on every push), release workflow, issue/PR templates
+src/                plugin source (TypeScript); src/ai/ = optional AI part
+test/               tests, run without Obsidian; test/fixtures/ = real PDFs and mock servers
+tools/              t5_server.py, the optional local T5 server (bundled into main.js)
+manifest.json       plugin metadata; versions.json maps plugin version -> minimum Obsidian version
+esbuild.config.mjs  bundler (npm run dev = watch, npm run build = production)
+version-bump.mjs    keeps package.json, manifest.json and versions.json in sync (npm version ...)
+```
+
+Releases: `npm version patch && git push --follow-tags` – the Release workflow builds and attaches `main.js` + `manifest.json`.
+
+| File | Purpose |
+|---|---|
+| `core.ts` | Settings, color roles, annotations → note (Markdown) |
+| `sections.ts` | Pages, chapters, title highlights, section selection |
+| `i18n.ts` | Texts in German/English (interface and notes) |
+| `ai/` | Optional AI rewriting: `profiles.ts` (Qwen/Gemma tuning), `prompts.ts` (styles, output guards), `rewrite.ts` (batch logic, cache), `providers.ts` (Ollama, Hugging Face, OpenAI-compatible, T5), `types.ts` |
+| `math.ts` | Formula detection: rule based `latexify()`, plus the notation-insensitive comparison that guards the AI output |
+| `ai/local-t5.ts`, `tools/t5_server.py` | Local T5: process manager and the bundled Python server |
+| `diff.ts`, `ai/review.ts` | Review before saving: word diff, apply/“write again” logic |
+| `activity.ts`, `activity-modal.ts`, `ai/live.ts` | Activity center: run model (rows, time, ETA, hand edits), the dialog with minimize and history, and the live orchestration of the AI step |
+| `crop.ts` | Render an image crop (resolution, pixel cap) |
+| `outline.ts`, `zip.ts` | PDF table of contents, unzip WebDAV archives |
+| `zotero.ts` | Zotero access (local/web/WebDAV), connection test |
+| `pdf.ts` | Open a PDF (Obsidian’s pdf.js) |
+| `exporter.ts` | Write notes and images into the vault |
+| `modals.ts`, `settings-tab.ts`, `main.ts` | UI and plugin flow |
+
+Tests (`test/`) run without Obsidian, including against real PDFs (bookmarks, image crop) and mock servers for the model backends. A test ensures both languages are complete and no text is hard-coded. To add a language, extend the tables in `i18n.ts`.

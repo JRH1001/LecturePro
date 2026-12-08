@@ -1,9 +1,10 @@
 import { requestUrl } from "obsidian";
 import { Conn } from "./core";
+import { t } from "./i18n";
 import { extractPdf } from "./zip";
 
 export interface Candidate {
-	key: string; // Attachment-Key
+	key: string; // attachment key
 	title: string;
 	parentTitle?: string;
 	tags: string[];
@@ -18,7 +19,7 @@ const LOCAL = "http://127.0.0.1:23119/api/users/0";
 const API = "https://api.zotero.org";
 
 const b64 = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
-// Node-Module nur bei Bedarf laden (auf dem Handy gibt es sie nicht).
+// Load Node modules only when needed (they do not exist on mobile).
 const nodeFs = () => require("fs") as typeof import("fs");
 const nodeUrl = () => require("url") as typeof import("url");
 const toBuf = (u: Uint8Array) => u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer;
@@ -29,8 +30,8 @@ export class ZoteroClient {
 	private base() {
 		const s = this.s();
 		if (s.mode === "local") return LOCAL;
-		if (!s.apiKey) throw new Error("Lecture Pro: Zotero API-Key fehlt (Einstellungen).");
-		if (!s.userId) throw new Error("Lecture Pro: Zotero User-ID fehlt – 'Verbindung testen' trägt sie automatisch ein.");
+		if (!s.apiKey) throw new Error(t("errNoKey"));
+		if (!s.userId) throw new Error(t("errNoUserId"));
 		return `${API}/users/${s.userId.trim()}`;
 	}
 
@@ -50,18 +51,18 @@ export class ZoteroClient {
 		} catch {
 			throw new Error(
 				this.s().mode === "local"
-					? "Zotero nicht erreichbar. Läuft Zotero am PC? (Am Handy: Modus 'Web' nutzen.)"
-					: "Zotero-Server nicht erreichbar (Internet?)."
+					? t("errLocalDown")
+					: t("errWebDown")
 			);
 		}
 		if (res.status === 403)
 			throw new Error(
 				this.s().mode === "local"
-					? "Zotero blockiert die lokale API: Zotero → Einstellungen → Erweitert → 'Andere Anwendungen auf diesem Computer dürfen mit Zotero kommunizieren' aktivieren."
-					: "Zotero-API-Key ungültig oder ohne Leserechte."
+					? t("errLocalForbidden")
+					: t("errKeyForbidden")
 			);
-		if (res.status === 429) throw new Error("Zotero-API: zu viele Anfragen (429) – kurz warten und erneut versuchen.");
-		if (res.status >= 400) throw new Error(`Zotero-API Fehler ${res.status}`);
+		if (res.status === 429) throw new Error(t("errRateLimit"));
+		if (res.status >= 400) throw new Error(t("errApi", res.status));
 		return res;
 	}
 
@@ -79,7 +80,7 @@ export class ZoteroClient {
 		return out;
 	}
 
-	/** Zuletzt bearbeitete PDFs mit Markierungen, neueste zuerst. */
+	/** Recently edited PDFs that have annotations, newest first. */
 	async recentPdfs(): Promise<Candidate[]> {
 		const anns = await this.get("/items", { itemType: "annotation", sort: "dateModified", direction: "desc", limit: 100 });
 		const last = new Map<string, string>();
@@ -100,7 +101,7 @@ export class ZoteroClient {
 				const p = parents.get(a.data.parentItem);
 				return {
 					key: a.key as string,
-					title: (a.data.title || a.data.filename || "Vorlesung") as string,
+					title: (a.data.title || a.data.filename || t("defaultNoteName")) as string,
 					parentTitle: p?.title as string | undefined,
 					tags: [...(a.data.tags ?? []), ...(p?.tags ?? [])].map((t: any) => t.tag as string),
 					last: last.get(a.key) ?? "",
@@ -126,17 +127,17 @@ export class ZoteroClient {
 				throw: false,
 			});
 		} catch {
-			throw new Error("WebDAV-Server nicht erreichbar (URL/Internet prüfen).");
+			throw new Error(t("errDavDown"));
 		}
 	}
 
 	private davError(status: number) {
-		if (status === 401 || status === 403) return "WebDAV: Benutzername/Passwort falsch.";
-		if (status === 404) return "Datei nicht auf dem WebDAV-Server (hat Zotero sie schon hochgeladen?).";
-		return `WebDAV-Fehler ${status}`;
+		if (status === 401 || status === 403) return t("errDavAuth");
+		if (status === 404) return t("errDavNotFound");
+		return t("errDav", status);
 	}
 
-	/** PDF-Bytes: lokal von der Platte; Web-Modus per WebDAV (Zip) oder Zotero-Speicher. */
+	/** PDF bytes: from disk in local mode; in web mode via WebDAV (zip) or Zotero storage. */
 	async pdfBytes(attKey: string): Promise<ArrayBuffer> {
 		const s = this.s();
 		if (s.mode === "local") return toBuf(nodeFs().readFileSync(await this.localFile(attKey)));
@@ -144,7 +145,7 @@ export class ZoteroClient {
 		const res = await this.dav(attKey, "zip");
 		if (res.status >= 400) throw new Error(this.davError(res.status));
 		const pdf = extractPdf(new Uint8Array(res.arrayBuffer));
-		if (!pdf) throw new Error("Kein PDF im WebDAV-Archiv gefunden.");
+		if (!pdf) throw new Error(t("errNoPdfInZip"));
 		return toBuf(pdf);
 	}
 
@@ -153,7 +154,7 @@ export class ZoteroClient {
 		return nodeUrl().fileURLToPath(url);
 	}
 
-	/** Ende-zu-Ende-Prüfung: Zotero → Markierungen → Dateizugriff. */
+	/** End-to-end check: Zotero → annotations → file access. */
 	async test(setUserId: (id: string) => void): Promise<Check[]> {
 		const out: Check[] = [];
 		const s = this.s();
@@ -163,45 +164,45 @@ export class ZoteroClient {
 		};
 		try {
 			if (s.mode === "web") {
-				if (!s.apiKey) return fail(new Error("API-Key fehlt."));
+				if (!s.apiKey) return fail(new Error(t("testNoKey")));
 				let res;
 				try {
 					res = await requestUrl({ url: `${API}/keys/${s.apiKey.trim()}`, headers: this.headers(), throw: false });
 				} catch {
-					return fail(new Error("Zotero-Server nicht erreichbar (Internet?)."));
+					return fail(new Error(t("errWebDown")));
 				}
-				if (res.status >= 400) return fail(new Error("API-Key ungültig."));
+				if (res.status >= 400) return fail(new Error(t("testKeyInvalid")));
 				const k = res.json;
-				if (!k.access?.user?.library) return fail(new Error("Key hat keinen Lesezugriff auf deine Bibliothek."));
+				if (!k.access?.user?.library) return fail(new Error(t("testKeyNoRead")));
 				if (!s.userId || s.userId.trim() !== String(k.userID)) setUserId(String(k.userID));
-				out.push({ ok: true, text: `Key gültig (User ${k.userID}${k.username ? ", " + k.username : ""}, Lesezugriff)` });
+				out.push({ ok: true, text: t("testKeyOk", `${k.userID}${k.username ? ", " + k.username : ""}`) });
 			} else {
 				await this.raw("/items", { limit: 1 });
-				out.push({ ok: true, text: "Zotero lokal erreichbar" });
+				out.push({ ok: true, text: t("testLocalOk") });
 			}
 
 			const recent = await this.recentPdfs();
 			if (!recent.length) {
-				out.push({ ok: false, text: "Verbunden, aber keine PDFs mit Markierungen gefunden (Sync abgeschlossen?)." });
+				out.push({ ok: false, text: t("testNoPdfs") });
 				return out;
 			}
 			const c = recent[0];
-			out.push({ ok: true, text: `${recent.length} PDF(s) mit Markierungen, zuletzt: ${c.parentTitle ?? c.title}` });
+			out.push({ ok: true, text: t("testPdfs", recent.length, c.parentTitle ?? c.title) });
 
 			if (s.mode === "local") {
 				const exists = nodeFs().existsSync(await this.localFile(c.key));
 				out.push({
 					ok: exists,
-					text: exists ? "PDF-Datei lokal gefunden (Bilder möglich)" : "PDF-Datei fehlt lokal – in Zotero einmal öffnen, dann klappen Bilder.",
+					text: exists ? t("testPdfLocalOk") : t("testPdfLocalMissing"),
 				});
 			} else if (s.webdavUrl.trim()) {
 				const r = await this.dav(c.key, "prop");
 				out.push({
 					ok: r.status < 400,
-					text: r.status < 400 ? "WebDAV erreichbar, Datei gefunden (Bilder möglich)" : this.davError(r.status),
+					text: r.status < 400 ? t("testDavOk") : this.davError(r.status),
 				});
 			} else {
-				out.push({ ok: true, text: "Dateien: Zotero-Speicher (kein WebDAV eingetragen) – nur für Bilder nötig." });
+				out.push({ ok: true, text: t("testStorage") });
 			}
 		} catch (e) {
 			fail(e);

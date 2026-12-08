@@ -1,6 +1,6 @@
 import { OutlineItem } from "./sections";
 
-/** Flache Liste der PDF-Lesezeichen (pdf.js-Dokument). Einträge ohne auflösbares Ziel werden übersprungen. */
+/** Flat list of PDF bookmarks (pdf.js document). Entries without a resolvable destination are skipped. */
 export async function readOutline(doc: any): Promise<OutlineItem[]> {
 	const out: OutlineItem[] = [];
 	const walk = async (items: any[] | null, level: number) => {
@@ -14,7 +14,7 @@ export async function readOutline(doc: any): Promise<OutlineItem[]> {
 					pageIndex = typeof ref === "number" ? ref : await doc.getPageIndex(ref);
 				}
 			} catch {
-				/* Eintrag überspringen */
+				/* skip entry */
 			}
 			if (pageIndex >= 0 && it.title) out.push({ title: String(it.title), pageIndex, level });
 			await walk(it.items, level + 1);

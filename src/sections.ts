@@ -1,41 +1,42 @@
-import { Ann, Role, buildNodes, byPosition, clean, roleFor } from "./core";
+// Scope and section selection: pages, chapters (table of contents), title highlights. Pure logic.
+import { Ann, RoleMaps, buildNodes, byPosition, clean, repairSelection, roleOf } from "./core";
+import { pageRange, t } from "./i18n";
 
-/** Ein zu erzeugendes Skript. Name: title > einzige Titel-Markierung > PDF-Name (+ suffix). */
+/** One note to create. Name: title > the only title highlight > PDF name (+ suffix). */
 export interface Job {
 	anns: Ann[];
 	title?: string;
 	suffix?: string;
 }
 
-/** Wählbarer Abschnitt (aus Titel-Markierungen oder PDF-Inhaltsverzeichnis). */
+/** A selectable section (from title highlights or the PDF table of contents). */
 export interface Section {
 	title: string;
-	label: string; // z. B. "S. 3–9"
+	label: string; // e.g. "pp. 3–9"
 	anns: Ann[];
-	count: number; // Einträge, die tatsächlich in der Notiz landen
+	count: number; // entries that actually end up in the note
 }
 
-export function makeSection(title: string, anns: Ann[], roles: Record<string, Role>, label?: string): Section {
+export function makeSection(title: string, anns: Ann[], roles: RoleMaps, label?: string): Section {
 	const pages = anns.map((a) => a.pageIndex + 1);
 	const lo = Math.min(...pages);
 	const hi = Math.max(...pages);
 	return {
 		title,
 		anns,
-		label: label ?? (anns.length ? `S. ${lo}${hi > lo ? "–" + hi : ""}` : ""),
+		label: label ?? (anns.length ? pageRange(lo, hi) : ""),
 		count: buildNodes(anns, roles).nodes.length,
 	};
 }
 
-// Bereichs- und Abschnittsauswahl: Seiten, Kapitel (Inhaltsverzeichnis), Titel-Markierungen. Reine Logik.
 
-/** 0-basierte, inklusive Seitenindizes. to = Infinity bedeutet "bis Ende". */
+/** 0-based, inclusive page indexes. to = Infinity means "to the end". */
 export interface Range {
 	from: number;
 	to: number;
 }
 
-/** "1-5, 8, 12-" (PDF-Seitenzahlen, 1-basiert) -> Bereiche; ungültig -> null. */
+/** "1-5, 8, 12-" (PDF page numbers, 1-based) -> ranges; invalid -> null. */
 export function parsePageRange(input: string): Range[] | null {
 	const out: Range[] = [];
 	for (const part of input.split(/[,;\s]+/).filter(Boolean)) {
@@ -53,11 +54,10 @@ export function parsePageRange(input: string): Range[] | null {
 	return out.length ? out : null;
 }
 
+/** "S. 1–5, 8, 12–Ende" / "pp. 1–5, 8, 12–end"; a single page reads "p. 8". */
 export function formatRanges(rs: Range[]): string {
-	return (
-		"S. " +
-		rs.map((r) => (r.from === r.to ? `${r.from + 1}` : `${r.from + 1}–${r.to === Infinity ? "Ende" : r.to + 1}`)).join(", ")
-	);
+	const list = rs.map((r) => (r.from === r.to ? `${r.from + 1}` : `${r.from + 1}–${r.to === Infinity ? t("pageEnd") : r.to + 1}`)).join(", ");
+	return rs.length === 1 && rs[0].from === rs[0].to ? t("pageOne", list) : t("pageMany", list);
 }
 
 export function filterAnns(anns: Ann[], ranges: Range[] | null): Ann[] {
@@ -73,7 +73,7 @@ export interface Chapter extends Range {
 	title: string;
 }
 
-/** Kapitel = Einträge der gewählten Gliederungsebene; endet vor dem nächsten Eintrag derselben oder höherer Ebene. */
+/** Chapters = entries of the chosen outline level; a chapter ends before the next entry of the same or a higher level. */
 export function chaptersFromOutline(items: OutlineItem[], level: number, numPages: number): Chapter[] {
 	const out: Chapter[] = [];
 	items.forEach((it, i) => {
@@ -88,21 +88,21 @@ export function chaptersFromOutline(items: OutlineItem[], level: number, numPage
 
 export const maxOutlineLevel = (items: OutlineItem[]) => items.reduce((m, i) => Math.max(m, i.level), 0);
 
-// Titel-Markierungen (h0) = Haupt-Thema der Datei
+// Title highlights (h0) = the main topic of a file
 
-const isTitle = (a: Ann, roles: Record<string, Role>) =>
-	(a.type === "highlight" || a.type === "underline") && !!clean(a.text) && roleFor(a.color, roles) === "h0";
+const isTitle = (a: Ann, roles: RoleMaps) =>
+	(a.type === "highlight" || a.type === "underline") && !!clean(a.text) && roleOf(a, roles) === "h0";
 
-/** Texte aller Titel-Markierungen in Dokumentreihenfolge. */
-export function titlesOf(anns: Ann[], roles: Record<string, Role>): string[] {
-	return [...anns].sort(byPosition).filter((a) => isTitle(a, roles)).map((a) => clean(a.text));
+/** Texts of all title highlights in document order. */
+export function titlesOf(anns: Ann[], roles: RoleMaps): string[] {
+	return [...anns].sort(byPosition).filter((a) => isTitle(a, roles)).map((a) => repairSelection(a.text));
 }
 
-/** Abschnitte = je Titel-Markierung eine Gruppe; Inhalt vor dem ersten Titel bekommt preTitle. */
-export function sectionsByTitle(anns: Ann[], roles: Record<string, Role>, preTitle: string): { title: string; anns: Ann[] }[] {
+/** Sections = one group per title highlight; content before the first title gets `preTitle`. */
+export function sectionsByTitle(anns: Ann[], roles: RoleMaps, preTitle: string): { title: string; anns: Ann[] }[] {
 	const out: { title: string; anns: Ann[] }[] = [];
 	for (const a of [...anns].sort(byPosition)) {
-		if (isTitle(a, roles)) out.push({ title: clean(a.text), anns: [a] });
+		if (isTitle(a, roles)) out.push({ title: repairSelection(a.text), anns: [a] });
 		else if (out.length) out[out.length - 1].anns.push(a);
 		else out.push({ title: preTitle, anns: [a] });
 	}

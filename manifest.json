@@ -1,9 +1,9 @@
 {
 	"id": "lecture-pro",
 	"name": "Lecture Pro",
-	"version": "0.6.0",
+	"version": "0.16.0",
 	"minAppVersion": "1.11.4",
-	"description": "Verwandelt Zotero-Markierungen (Farben = Hierarchie, Sticky Notes, Bildrahmen) in eine fertige Vorlesungs-Zusammenfassung.",
+	"description": "Turns Zotero highlights (colors = hierarchy, sticky notes, image frames) into a ready-made lecture summary, with optional local AI rewriting. English and German.",
 	"author": "Lecture Pro",
 	"isDesktopOnly": false
 }

@@ -2,6 +2,7 @@ import { App, FuzzySuggestModal, Modal, Notice, Setting } from "obsidian";
 import { PdfFile } from "./pdf";
 import { Candidate } from "./zotero";
 import { Ann, ExportOptions, Settings, fmtDate } from "./core";
+import { Key, pageRange, t } from "./i18n";
 import {
 	Job,
 	OutlineItem,
@@ -16,11 +17,11 @@ import {
 	titlesOf,
 } from "./sections";
 
-/** Auswahl der Vorlesung (zuletzt bearbeitete zuerst). */
+/** Pick the lecture (most recently edited first). */
 export class PickModal extends FuzzySuggestModal<Candidate> {
 	constructor(app: App, private items: Candidate[], private onPick: (c: Candidate) => void) {
 		super(app);
-		this.setPlaceholder("Vorlesung wählen (Enter = zuletzt bearbeitete)");
+		this.setPlaceholder(t("pickPlaceholder"));
 	}
 	getItems() {
 		return this.items;
@@ -34,20 +35,20 @@ export class PickModal extends FuzzySuggestModal<Candidate> {
 	}
 }
 
-/** Bildauflösung = Pixel pro PDF-Punkt (1 pt = 1/72 Zoll, also dpi = 72 × Faktor). */
-const IMAGE_QUALITY: [number, string][] = [
-	[2, "Niedrig (144 dpi)"],
-	[3, "Standard (216 dpi)"],
-	[4, "Hoch (288 dpi)"],
-	[6, "Sehr hoch (432 dpi)"],
+/** Image resolution = pixels per PDF point (1 pt = 1/72 inch, so dpi = 72 × factor). */
+const IMAGE_QUALITY: [number, Key][] = [
+	[2, "qLow"],
+	[3, "qStandard"],
+	[4, "qHigh"],
+	[6, "qMax"],
 ];
 
 const HINT = "setting-item-description";
 
 /**
- * Export-Dialog. Enter = sofort mit Standardwerten ("Alles" -> eine Notiz).
- * "Erweitert -> Bereich" entscheidet, was entsteht:
- *   Alles = eine Notiz · Seiten = eine Notiz · Abschnitte = je gewähltem Abschnitt eine Notiz.
+ * Export dialog. Enter = create right away with the defaults ("Everything" -> one note).
+ * "Advanced -> Scope" decides what is created:
+ *   Everything = one note · Pages = one note · Sections = one note per ticked section.
  */
 export class ExportModal extends Modal {
 	private mode: "all" | "pages" | "sections" = "all";
@@ -77,28 +78,28 @@ export class ExportModal extends Modal {
 		super(app);
 		const roles = settings.roles;
 		this.titles = titlesOf(anns, roles);
-		this.titleSections = sectionsByTitle(anns, roles, `${c.parentTitle ?? c.title} (Vorspann)`)
+		this.titleSections = sectionsByTitle(anns, roles, t("preamble", c.parentTitle ?? c.title))
 			.map((x) => makeSection(x.title, x.anns, roles))
-			.filter((x) => x.count > 0 || this.titles.includes(x.title)); // leeren Vorspann ausblenden
+			.filter((x) => x.count > 0 || this.titles.includes(x.title)); // hide an empty preamble
 		this.source = this.titles.length ? "titles" : "toc";
 	}
 
-	// ---------- Aufbau ----------
+	// ---------- layout ----------
 
 	onOpen() {
 		const el = this.contentEl;
 		el.empty();
 		this.renderHeader(el);
 		const details = el.createEl("details");
-		details.createEl("summary", { text: "Erweitert" });
+		details.createEl("summary", { text: t("advanced") });
 		const box = details.createDiv();
 		this.renderScopePicker(box);
 		this.scopeEl = box.createDiv();
 		this.renderOptions(box);
 
 		const buttons = el.createDiv({ attr: { style: "display:flex;gap:.5em;justify-content:flex-end;margin-top:1em" } });
-		buttons.createEl("button", { text: "Abbrechen" }).onclick = () => this.close();
-		const go = buttons.createEl("button", { text: "Erstellen", cls: "mod-cta" });
+		buttons.createEl("button", { text: t("cancel") }).onclick = () => this.close();
+		const go = buttons.createEl("button", { text: t("create"), cls: "mod-cta" });
 		go.onclick = () => this.submit();
 		go.focus();
 	}
@@ -110,29 +111,29 @@ export class ExportModal extends Modal {
 
 	private renderHeader(el: HTMLElement) {
 		const pages = this.anns.map((a) => a.pageIndex + 1);
-		const t = this.titles;
+		const titles = this.titles;
 		el.createEl("h3", { text: this.c.parentTitle ?? this.c.title });
-		el.createEl("p", { text: `${this.anns.length} Markierungen · Seiten ${Math.min(...pages)}–${Math.max(...pages)}`, cls: HINT });
+		el.createEl("p", { text: t("headerStats", this.anns.length, Math.min(...pages), Math.max(...pages)), cls: HINT });
 		el.createEl("p", {
 			cls: HINT,
 			text:
-				t.length === 0
-					? "Keine Titel-Markierung (Taste 7, Orange) – die Notiz heißt wie das PDF."
-					: t.length === 1
-					? `Titel: ${t[0]}`
-					: `${t.length} Titel-Markierungen erkannt (${t.slice(0, 3).join(" · ")}${t.length > 3 ? " …" : ""}). Unter „Erweitert → Abschnitte“ wählst du, welche als Notiz exportiert werden.`,
+				titles.length === 0
+					? t("titleNone")
+					: titles.length === 1
+					? t("titleOne", titles[0])
+					: t("titleMany", titles.length, `${titles.slice(0, 3).join(" · ")}${titles.length > 3 ? " …" : ""}`),
 		});
 	}
 
 	private renderScopePicker(box: HTMLElement) {
 		new Setting(box)
-			.setName("Bereich")
-			.setDesc("Was soll entstehen?")
+			.setName(t("scopeName"))
+			.setDesc(t("scopeDesc"))
 			.addDropdown((d) =>
 				d
-					.addOption("all", "Alles → eine Notiz")
-					.addOption("pages", "Seiten → eine Notiz")
-					.addOption("sections", "Abschnitte → je Abschnitt eine Notiz")
+					.addOption("all", t("scopeAll"))
+					.addOption("pages", t("scopePages"))
+					.addOption("sections", t("scopeSections"))
 					.setValue(this.mode)
 					.onChange((v) => {
 						this.mode = v as typeof this.mode;
@@ -144,55 +145,68 @@ export class ExportModal extends Modal {
 
 	private renderOptions(box: HTMLElement) {
 		const o = this.settings.export;
-		const toggle = (name: string, desc: string, key: "images" | "footer" | "zoteroTags" | "open") =>
-			new Setting(box).setName(name).setDesc(desc).addToggle((t) => t.setValue(o[key]).onChange((v) => ((o[key] = v), this.save())));
+		const toggle = (name: Key, desc: Key, key: "images" | "footer" | "zoteroTags" | "open" | "aiRewrite" | "aiReview" | "splitBullets" | "latex" | "aiMath" | "activityLive") =>
+			new Setting(box).setName(t(name)).setDesc(t(desc)).addToggle((tg) => tg.setValue(o[key]).onChange((v) => ((o[key] = v), this.save())));
 
-		toggle("Bilder einbinden", "Bildmarkierungen aus dem PDF schneiden (aus = schneller, PDF wird nicht geladen).", "images");
+		toggle("optSplit", "optSplitDesc", "splitBullets");
+		toggle("optLatex", "optLatexDesc", "latex");
+		toggle("optAiMath", "optAiMathDesc", "aiMath");
+		toggle("optAi", "optAiDesc", "aiRewrite");
+		toggle("optActLive", "optActLiveDesc", "activityLive");
+		new Setting(box).setName(t("optAiStyle")).addDropdown((d) =>
+			d
+				.addOption("bullet", t("styleBullet"))
+				.addOption("sentence", t("styleSentence"))
+				.setValue(this.settings.ai.style)
+				.onChange((v) => ((this.settings.ai.style = v as Settings["ai"]["style"]), this.save()))
+		);
+		toggle("optAiReview", "optAiReviewDesc", "aiReview");
+		toggle("optImages", "optImagesDesc", "images");
 		new Setting(box)
-			.setName("Bildauflösung")
-			.setDesc("Höher = schärfer, aber größere Dateien. Sehr große Ausschnitte werden automatisch begrenzt.")
+			.setName(t("optQuality"))
+			.setDesc(t("optQualityDesc"))
 			.addDropdown((d) => {
-				for (const [scale, label] of IMAGE_QUALITY) d.addOption(String(scale), label);
+				for (const [scale, label] of IMAGE_QUALITY) d.addOption(String(scale), t(label));
 				d.setValue(String(o.imageScale)).onChange((v) => ((o.imageScale = Number(v)), this.save()));
 			});
 		new Setting(box)
-			.setName("Seitenverweise")
-			.setDesc("Links zurück an die Stelle im PDF (Zotero öffnet die Seite).")
+			.setName(t("optPageLinks"))
+			.setDesc(t("optPageLinksDesc"))
 			.addDropdown((d) =>
 				d
-					.addOption("off", "Keine")
-					.addOption("headings", "An Überschriften")
-					.addOption("all", "An jedem Punkt")
+					.addOption("off", t("plOff"))
+					.addOption("headings", t("plHeadings"))
+					.addOption("all", t("plAll"))
 					.setValue(o.pageLinks)
 					.onChange((v) => ((o.pageLinks = v as ExportOptions["pageLinks"]), this.save()))
 			);
-		toggle("Quellen-Fußzeile", "Link zur PDF, Datum der Vorlesung und Seitenbereich am Ende.", "footer");
-		toggle("Zotero-Tags übernehmen", "Tags des Zotero-Eintrags (z. B. Fach) werden zu #Tags.", "zoteroTags");
-		new Setting(box).setName("Zielordner").addText((t) =>
-			t.setValue(this.settings.folder).onChange((v) => ((this.settings.folder = v), this.save()))
+		toggle("optFooter", "optFooterDesc", "footer");
+		toggle("optTags", "optTagsDesc", "zoteroTags");
+		new Setting(box).setName(t("optFolder")).addText((tx) =>
+			tx.setValue(this.settings.folder).onChange((v) => ((this.settings.folder = v), this.save()))
 		);
-		toggle("Notiz nach dem Erstellen öffnen", "Bei mehreren Notizen wird die erste geöffnet.", "open");
+		toggle("optOpen", "optOpenDesc", "open");
 	}
 
-	// ---------- Bereich: Seiten / Abschnitte ----------
+	// ---------- scope: pages / sections ----------
 
 	private renderScope() {
 		const el = this.scopeEl;
 		el.empty();
 		if (this.mode === "pages")
 			new Setting(el)
-				.setName("Seiten")
-				.setDesc("PDF-Seitenzahlen, z. B. 1-5, 8, 12-  („12-“ = bis zum Ende).")
-				.addText((t) => t.setPlaceholder("1-5, 8, 12-").setValue(this.pagesInput).onChange((v) => (this.pagesInput = v)));
+				.setName(t("pagesName"))
+				.setDesc(t("pagesDesc"))
+				.addText((tx) => tx.setPlaceholder("1-5, 8, 12-").setValue(this.pagesInput).onChange((v) => (this.pagesInput = v)));
 		else if (this.mode === "sections") this.renderSections(el);
 	}
 
 	private renderSections(el: HTMLElement) {
 		if (this.titles.length)
-			new Setting(el).setName("Abschnitte aus").addDropdown((d) =>
+			new Setting(el).setName(t("sectionsFrom")).addDropdown((d) =>
 				d
-					.addOption("titles", `Titel-Markierungen (${this.titles.length})`)
-					.addOption("toc", "Inhaltsverzeichnis des PDFs")
+					.addOption("titles", t("srcTitles", this.titles.length))
+					.addOption("toc", t("srcToc"))
 					.setValue(this.source)
 					.onChange((v) => {
 						this.source = v as typeof this.source;
@@ -200,19 +214,19 @@ export class ExportModal extends Modal {
 					})
 			);
 		if (this.source === "toc") {
-			if (this.tocState !== "done") return void el.createDiv({ text: "Lade PDF und lese Inhaltsverzeichnis …", cls: HINT });
+			if (this.tocState !== "done") return void el.createDiv({ text: t("tocLoading"), cls: HINT });
 			this.renderLevelPicker(el);
+			if (this.tocNote) el.createDiv({ text: this.tocNote, cls: HINT });
 		}
-		if (this.tocNote && this.source === "toc") el.createDiv({ text: this.tocNote, cls: HINT });
-		if (!this.sections.length) return void el.createDiv({ text: "Keine Abschnitte gefunden – nutze „Seiten“ oder markiere Titel (Taste 7).", cls: HINT });
+		if (!this.sections.length) return void el.createDiv({ text: t("noSections"), cls: HINT });
 		this.renderSectionList(el);
 	}
 
 	private renderLevelPicker(el: HTMLElement) {
 		const max = Math.min(maxOutlineLevel(this.outline), 3);
 		if (max <= 1) return;
-		new Setting(el).setName("Gliederungsebene").setDesc("1 = Hauptüberschriften").addDropdown((d) => {
-			for (let i = 1; i <= max; i++) d.addOption(String(i), `Ebene ${i}`);
+		new Setting(el).setName(t("levelName")).setDesc(t("levelDesc")).addDropdown((d) => {
+			for (let i = 1; i <= max; i++) d.addOption(String(i), t("levelN", i));
 			d.setValue(String(this.level)).onChange((v) => {
 				this.level = Number(v);
 				this.computeSections();
@@ -223,11 +237,11 @@ export class ExportModal extends Modal {
 
 	private renderSectionList(el: HTMLElement) {
 		const bar = el.createDiv({ attr: { style: "display:flex;gap:.5em;margin:.4em 0" } });
-		bar.createEl("button", { text: "Alle" }).onclick = () => {
+		bar.createEl("button", { text: t("all") }).onclick = () => {
 			this.sections.forEach((x, i) => x.count && this.selected.add(i));
 			this.renderScope();
 		};
-		bar.createEl("button", { text: "Keine" }).onclick = () => {
+		bar.createEl("button", { text: t("none") }).onclick = () => {
 			this.selected.clear();
 			this.renderScope();
 		};
@@ -241,11 +255,11 @@ export class ExportModal extends Modal {
 			cb.disabled = !sec.count;
 			cb.onchange = () => (cb.checked ? this.selected.add(i) : this.selected.delete(i));
 			row.createSpan({ text: sec.title });
-			row.createSpan({ text: `${sec.label} · ${sec.count} Einträge`, cls: HINT, attr: { style: "margin-left:auto;white-space:nowrap" } });
+			row.createSpan({ text: t("sectionMeta", sec.label, sec.count), cls: HINT, attr: { style: "margin-left:auto;white-space:nowrap" } });
 		});
 	}
 
-	/** Beim Wechsel in "Abschnitte" bzw. Quellenwechsel: Liste aufbauen (Inhaltsverzeichnis lädt das PDF). */
+	/** On switching to "Sections" or changing the source: build the list (the table of contents loads the PDF). */
 	private enterSections() {
 		if (this.source === "toc" && this.tocState === "idle") void this.loadToc();
 		else this.computeSections();
@@ -258,9 +272,9 @@ export class ExportModal extends Modal {
 			this.source === "titles"
 				? this.titleSections
 				: chaptersFromOutline(this.outline, this.level, this.numPages).map((ch) =>
-						makeSection(ch.title, filterAnns(this.anns, [ch]), roles, `S. ${ch.from + 1}–${ch.to + 1}`)
+						makeSection(ch.title, filterAnns(this.anns, [ch]), roles, pageRange(ch.from + 1, ch.to + 1))
 				  );
-		// Nichts vorwählen – außer es gibt genau einen Abschnitt mit Inhalt.
+		// Preselect nothing – unless exactly one section has content.
 		const withContent = this.sections.flatMap((x, i) => (x.count ? [i] : []));
 		this.selected = new Set(withContent.length === 1 ? withContent : []);
 	}
@@ -273,31 +287,48 @@ export class ExportModal extends Modal {
 			await this.pdf.open();
 			this.numPages = this.pdf.numPages;
 			this.outline = await this.pdf.outline();
-			this.tocNote = this.outline.length ? "" : "Das PDF hat kein Inhaltsverzeichnis.";
+			this.tocNote = this.outline.length ? "" : t("tocNone");
 		} catch (e: any) {
-			this.tocNote = `PDF konnte nicht gelesen werden: ${e.message ?? e}`;
+			this.tocNote = t("tocFailed", e.message ?? e);
 		}
 		this.computeSections();
 		this.tocState = "done";
 		this.renderScope();
 	}
 
-	// ---------- Erstellen ----------
+	// ---------- create ----------
 
 	private submit() {
 		let jobs: Job[] = [{ anns: this.anns }];
 		if (this.mode === "pages") {
 			const ranges = parsePageRange(this.pagesInput);
-			if (!ranges) return void new Notice("Seitenangabe nicht verständlich – z. B. 1-5, 8, 12-");
+			if (!ranges) return void new Notice(t("badPages"));
 			jobs = [{ anns: filterAnns(this.anns, ranges), suffix: formatRanges(ranges) }];
 		} else if (this.mode === "sections") {
 			const picked = [...this.selected].sort((a, b) => a - b).map((i) => this.sections[i]);
-			if (!picked.length) return void new Notice("Bitte mindestens einen Abschnitt wählen.");
+			if (!picked.length) return void new Notice(t("pickOne"));
 			jobs = picked.map((x) => ({ anns: x.anns, title: x.title }));
 		}
 		const pdf = this.pdf;
-		this.pdf = undefined; // Besitz geht an den Exporter
+		this.pdf = undefined; // ownership passes to the exporter
 		this.close();
 		this.onGo(jobs, pdf);
+	}
+}
+
+/** Pick a model name from a fetched list (Ollama tags / OpenAI-style model list). */
+export class ModelPickModal extends FuzzySuggestModal<string> {
+	constructor(app: App, private models: string[], private onPick: (m: string) => void) {
+		super(app);
+		this.setPlaceholder(t("aiBrowsePlaceholder"));
+	}
+	getItems() {
+		return this.models;
+	}
+	getItemText(m: string) {
+		return m;
+	}
+	onChooseItem(m: string) {
+		this.onPick(m);
 	}
 }

@@ -3,7 +3,7 @@ import { OutlineItem } from "./sections";
 import { renderRegion } from "./crop";
 import { readOutline } from "./outline";
 
-/** Geöffnetes PDF: Seitenzahl, Inhaltsverzeichnis und Bildausschnitte (mit Obsidians eigenem pdf.js). */
+/** An opened PDF: page count, table of contents and image crops (using Obsidian's own pdf.js). */
 export class PdfFile {
 	private doc: any;
 	constructor(private bytes: ArrayBuffer) {}
@@ -17,12 +17,12 @@ export class PdfFile {
 		return this.doc?.numPages ?? 0;
 	}
 
-	/** Inhaltsverzeichnis (Lesezeichen) als flache Liste; leer, wenn das PDF keins hat. */
+	/** Table of contents (bookmarks) as a flat list; empty if the PDF has none. */
 	outline(): Promise<OutlineItem[]> {
 		return readOutline(this.doc);
 	}
 
-	/** Bildausschnitt als PNG; scale = Pixel pro PDF-Punkt (3 ≈ 216 dpi). */
+	/** Image crop as PNG; scale = pixels per PDF point (3 ≈ 216 dpi). */
 	async crop(pageIndex: number, rect: number[], scale: number): Promise<ArrayBuffer> {
 		const canvas = (await renderRegion(this.doc, pageIndex, rect, scale, (w, h) => {
 			const c = document.createElement("canvas");
@@ -33,7 +33,7 @@ export class PdfFile {
 		const blob: Blob = await new Promise((res, rej) =>
 			canvas.toBlob((b) => (b ? res(b) : rej(new Error("PNG-Erzeugung fehlgeschlagen"))), "image/png")
 		);
-		canvas.width = canvas.height = 0; // Speicher freigeben
+		canvas.width = canvas.height = 0; // free memory
 		return blob.arrayBuffer();
 	}
 

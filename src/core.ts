@@ -1,15 +1,37 @@
-// Reine Logik, keine Obsidian-Abhängigkeit -> vollständig testbar.
+// Pure logic (annotations -> Markdown note), no Obsidian imports, fully testable.
+import { AiSettings, DEFAULT_AI, Style } from "./ai/types";
+import type { CustomTerm } from "./math";
+import { Key, LangPref, getLang, pageRange, t } from "./i18n";
 
-export type Role = "h0" | "h1" | "h2" | "h3" | "h4" | "fact" | "example" | "ignore";
+/** Headings and the title (h0 names the note, it is not a heading in the text). */
+export type StructureRole = "h0" | "h1" | "h2" | "h3" | "h4";
+/** Content roles become bullets: fact = plain, bold = important, definition, example, question = open question (task). */
+export type ContentRole = "fact" | "bold" | "definition" | "example" | "question";
+export type Role = StructureRole | ContentRole | "ignore";
+export const ROLE_LIST: Role[] = ["h0", "h1", "h2", "h3", "h4", "fact", "bold", "definition", "example", "question", "ignore"];
+const isHeading = (r: Role): r is "h1" | "h2" | "h3" | "h4" => /^h[1-4]$/.test(r);
 
-/** Optionen im "Erweitert"-Bereich des Export-Dialogs (werden als Standardwerte gemerkt). */
+/** Highlights and underlines have their own color -> role tables (Zotero keeps a separate palette per tool). */
+export interface RoleMaps {
+	highlight: Record<string, Role>;
+	underline: Record<string, Role>;
+}
+
+/** Options in the "Advanced" section of the export dialog (remembered as defaults). */
 export interface ExportOptions {
-	images: boolean; // Bildmarkierungen aus dem PDF schneiden
-	footer: boolean; // Quellen-Fußzeile (Link, Datum, Seiten)
-	pageLinks: "off" | "headings" | "all"; // Seitenverweise zurück ins PDF
-	zoteroTags: boolean; // Tags des Zotero-Eintrags übernehmen
-	open: boolean; // Notiz nach dem Erstellen öffnen
-	imageScale: number; // Auflösung der Bildausschnitte: Pixel pro PDF-Punkt (3 ≈ 216 dpi)
+	images: boolean; // crop image annotations from the PDF
+	footer: boolean; // source footer (link, date, pages)
+	pageLinks: "off" | "headings" | "all"; // links back into the PDF
+	zoteroTags: boolean; // use the Zotero item's tags
+	open: boolean; // open the note after creating it
+	aiRewrite: boolean; // rewrite facts/examples with a text-to-text model (opt-in)
+	aiReview: boolean; // compare original and rewritten text side by side before saving
+	activityLive: boolean; // activity center: live progress and editable results while the AI works (instead of a notice and a review at the end)
+	latex: boolean; // recognize formulas (x^{1-p}, \\sum, x², ∑ ...) and write them as LaTeX $...$ - rule based, no AI
+	mathTerms: string; // own notation to recognize, one per line: "dx" or "integral => \\int" (settings)
+	aiMath: boolean; // let the AI format the formulas the rules could not handle safely (works without AI rewriting)
+	splitBullets: boolean; // split one selection that spans several bullet points into separate bullets
+	imageScale: number; // image resolution: pixels per PDF point (3 ≈ 216 dpi)
 }
 export const DEFAULT_EXPORT: ExportOptions = {
 	images: true,
@@ -17,10 +39,17 @@ export const DEFAULT_EXPORT: ExportOptions = {
 	pageLinks: "off",
 	zoteroTags: true,
 	open: true,
+	aiRewrite: false,
+	aiReview: true,
+	activityLive: true,
+	latex: true,
+	aiMath: true,
+	mathTerms: "",
+	splitBullets: true,
 	imageScale: 3,
 };
 
-/** Gespeicherte Exportoptionen auf bekannte Schlüssel beschränken, Fehlendes mit Standardwerten füllen. */
+/** Keep only known keys of saved export options; fill gaps and wrong types with defaults. */
 export function loadExport(saved: any): ExportOptions {
 	const out: any = {};
 	for (const [k, v] of Object.entries(DEFAULT_EXPORT)) out[k] = typeof saved?.[k] === typeof v ? saved[k] : v;
@@ -28,66 +57,110 @@ export function loadExport(saved: any): ExportOptions {
 }
 
 export interface Settings {
+	language: LangPref;
 	mode: "local" | "web";
 	userId: string;
 	webdavUrl: string;
 	webdavUser: string;
 	folder: string;
 	tags: string;
-	roles: Record<string, Role>;
+	roles: RoleMaps;
 	export: ExportOptions;
+	ai: AiSettings;
 }
 
-/** Zotero-Standardpalette (identisch in Reader, iOS und Android). */
+/** Zotero's default palette (same in the reader, iOS and Android); `name` is an i18n key. */
 export const PALETTE = [
-	{ hex: "#ffd400", name: "Gelb" },
-	{ hex: "#ff6666", name: "Rot" },
-	{ hex: "#5fb236", name: "Grün" },
-	{ hex: "#2ea8e5", name: "Blau" },
-	{ hex: "#a28ae5", name: "Violett" },
-	{ hex: "#e56eee", name: "Magenta" },
-	{ hex: "#f19837", name: "Orange" },
-	{ hex: "#aaaaaa", name: "Grau" },
+	{ hex: "#ffd400", name: "colorYellow" as Key },
+	{ hex: "#ff6666", name: "colorRed" as Key },
+	{ hex: "#5fb236", name: "colorGreen" as Key },
+	{ hex: "#2ea8e5", name: "colorBlue" as Key },
+	{ hex: "#a28ae5", name: "colorPurple" as Key },
+	{ hex: "#e56eee", name: "colorMagenta" as Key },
+	{ hex: "#f19837", name: "colorOrange" as Key },
+	{ hex: "#aaaaaa", name: "colorGray" as Key },
 ];
 
-/** Belegung passend zu den Ziffern-Hotkeys des Readers (Taste 1-8 = Palettenreihenfolge):
- *  1 Gelb=Fakt, 2-5 = Überschrift 1-4, 6 Beispiel, 7 Titel, 8 ignorieren. */
-export const DEFAULT_ROLES: Record<string, Role> = {
-	"#ffd400": "fact",
-	"#ff6666": "h1",
-	"#5fb236": "h2",
-	"#2ea8e5": "h3",
-	"#a28ae5": "h4",
-	"#e56eee": "example",
-	"#f19837": "h0",
-	"#aaaaaa": "ignore",
+/**
+ * Defaults (key 1-8 = palette order, the same digits work for both tools in the reader):
+ *  - Highlights are loud, so they carry the STRUCTURE: 1-4 = heading 1-4, 7 = title; 5/6 fact/example as fallback.
+ *  - Underlines are quiet and keep the PDF readable, so they carry the CONTENT:
+ *    1 fact, 2 bold (important), 3 example, 4 definition, 5 open question; 6/7 fact, 8 ignore.
+ */
+export const DEFAULT_ROLES: RoleMaps = {
+	highlight: {
+		"#ffd400": "h1",
+		"#ff6666": "h2",
+		"#5fb236": "h3",
+		"#2ea8e5": "h4",
+		"#a28ae5": "fact",
+		"#e56eee": "example",
+		"#f19837": "h0",
+		"#aaaaaa": "ignore",
+	},
+	underline: {
+		"#ffd400": "fact",
+		"#ff6666": "bold",
+		"#5fb236": "example",
+		"#2ea8e5": "definition",
+		"#a28ae5": "question",
+		"#e56eee": "fact",
+		"#f19837": "fact",
+		"#aaaaaa": "ignore",
+	},
 };
 
-/** Einstellungen + Geheimnisse (liegen in Obsidians SecretStorage, nie in data.json). */
+export const cloneRoles = (r: RoleMaps): RoleMaps => ({ highlight: { ...r.highlight }, underline: { ...r.underline } });
+
+/** Settings plus secrets (kept in Obsidian's SecretStorage, never in data.json). */
 export interface Conn extends Settings {
 	apiKey: string;
 	davPass: string;
+	aiKey: string;
 }
 
-/** Belegung der Versionen 0.1/0.2 (Magenta = Titel). Unveränderte Altbelegung wird auf die neue Standardbelegung gehoben. */
+/** One color table of versions 0.1-0.9 (used for highlights and underlines alike). Untouched ones are upgraded to the new defaults. */
 const LEGACY_ROLES: Record<string, Role> = {
 	"#ffd400": "fact", "#5fb236": "example", "#ff6666": "h1", "#f19837": "h2",
 	"#2ea8e5": "h3", "#a28ae5": "h4", "#e56eee": "h0", "#aaaaaa": "ignore",
-};
-export function migrateRoles(saved?: Record<string, Role>): Record<string, Role> {
-	if (!saved || Object.keys(LEGACY_ROLES).every((k) => saved[k] === LEGACY_ROLES[k])) return { ...DEFAULT_ROLES };
-	return { ...DEFAULT_ROLES, ...saved };
+}; // 0.1/0.2 (magenta = title)
+const PREVIOUS_ROLES: Record<string, Role> = {
+	"#ffd400": "fact", "#ff6666": "h1", "#5fb236": "h2", "#2ea8e5": "h3",
+	"#a28ae5": "h4", "#e56eee": "example", "#f19837": "h0", "#aaaaaa": "ignore",
+}; // 0.3-0.9
+
+const sameTable = (a: any, b: Record<string, Role>) => !!a && Object.keys(b).every((k) => a[k] === b[k]);
+const cleanTable = (m: any): Record<string, Role> =>
+	Object.fromEntries(Object.entries(m ?? {}).filter(([k, v]) => /^#[0-9a-f]{6}$/i.test(k) && ROLE_LIST.includes(v as Role))) as Record<string, Role>;
+
+/**
+ * Saved roles -> role maps.
+ *  - new format (highlight/underline): merged over the defaults;
+ *  - old single table: untouched -> new defaults; customized -> kept for BOTH tools (as before);
+ *  - nothing saved -> new defaults.
+ */
+export function migrateRoles(saved: any): RoleMaps {
+	if (saved?.highlight || saved?.underline)
+		return {
+			highlight: { ...DEFAULT_ROLES.highlight, ...cleanTable(saved.highlight) },
+			underline: { ...DEFAULT_ROLES.underline, ...cleanTable(saved.underline) },
+		};
+	if (!saved || sameTable(saved, LEGACY_ROLES) || sameTable(saved, PREVIOUS_ROLES)) return cloneRoles(DEFAULT_ROLES);
+	const table = cleanTable(saved);
+	return { highlight: { ...DEFAULT_ROLES.highlight, ...table }, underline: { ...DEFAULT_ROLES.underline, ...table } };
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+	language: "auto",
 	mode: "local",
 	userId: "",
 	webdavUrl: "",
 	webdavUser: "",
-	folder: "Vorlesungen",
-	tags: "#Zusammenfassung #Mitschrift",
-	roles: { ...DEFAULT_ROLES },
+	folder: "", // localized default is applied on first start (see main.ts)
+	tags: "",
+	roles: cloneRoles(DEFAULT_ROLES),
 	export: { ...DEFAULT_EXPORT },
+	ai: DEFAULT_AI,
 };
 
 export interface Ann {
@@ -108,7 +181,7 @@ export function toAnn(d: any): Ann {
 	try {
 		pos = typeof d.annotationPosition === "string" ? JSON.parse(d.annotationPosition) : d.annotationPosition ?? {};
 	} catch {
-		/* kaputte Position -> Seite 0 */
+		/* broken position -> page 0 */
 	}
 	const pageIndex = Number(pos.pageIndex ?? 0);
 	return {
@@ -130,7 +203,10 @@ function rgb(hex: string): [number, number, number] {
 	return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-/** Exakte Farbe, sonst nächstliegende Palettenfarbe (robust gegen fremde Reader). */
+/** Role of an annotation: highlights and underlines are looked up in their own table. */
+export const roleOf = (a: Ann, roles: RoleMaps): Role => roleFor(a.color, a.type === "underline" ? roles.underline : roles.highlight);
+
+/** Exact color, otherwise the nearest palette color (robust against other readers). */
 export function roleFor(color: string, map: Record<string, Role>): Role {
 	const c = color.toLowerCase();
 	if (map[c]) return map[c];
@@ -150,7 +226,7 @@ export function roleFor(color: string, map: Record<string, Role>): Role {
 
 export const clean = (s: string) => s.replace(/\s+/g, " ").trim();
 
-/** Dokumentreihenfolge: Position im PDF, bei Gleichstand Erstellzeit. */
+/** Document order: position in the PDF, ties broken by creation time. */
 export const byPosition = (a: Ann, b: Ann) => a.sortIndex.localeCompare(b.sortIndex) || a.dateAdded.localeCompare(b.dateAdded);
 
 export interface Line {
@@ -158,7 +234,7 @@ export interface Line {
 	text: string;
 }
 
-/** "- " am Zeilenanfang = Stichpunkt (Einrückung = Tiefe). "->" o.ä. bleibt Text. */
+/** "- " at the start of a line = bullet (indentation = depth). "->" and similar stay plain text. */
 export function parseLines(text: string, baseDepth: number): Line[] {
 	const out: Line[] = [];
 	for (const raw of text.split(/\r?\n/)) {
@@ -179,9 +255,88 @@ export function parseLines(text: string, baseDepth: number): Line[] {
 	return out;
 }
 
+/** Where a bullet comes from (decides what the AI rewriting step may touch). */
+export type BulletTag = ContentRole | "comment" | "note";
+
+// ---------- repairing and splitting selected text ----------
+
+/** Bullet glyphs PDFs put between list items: • ● ○ ◦ ▪ ■ ▶ ➢ …, plus the Symbol/Wingdings private-use range. ("·" and dashes are left alone: they appear in formulas and running text.) */
+const BULLET_GLYPHS = "•●○◦▪▫■□▸▹►▶‣⁃➢➤\\uF000-\\uF0FF";
+const BULLET_SPLIT = new RegExp(`\\s*[${BULLET_GLYPHS}]\\s*`, "u");
+const STARTS_WITH_BULLET = new RegExp(`^\\s*[${BULLET_GLYPHS}]`, "u");
+const noEndPunct = (s: string) => s.replace(/[.,;:]+$/, "");
+
+/**
+ * Repairs typical artifacts of selecting text across PDF lines:
+ *  - a leading chunk that is repeated later in the text ("A B C … A B C.") -> keep the later one;
+ *  - a tail that repeats the end of the text before it ("… Messverfahren gnetische Messverfahren").
+ * Conservative thresholds, so normal sentences stay untouched.
+ */
+export function repairSelection(text: string): string {
+	let words = clean(text).split(" ");
+	for (let i = words.length - 1; i >= 3; i--) {
+		const left = noEndPunct(words.slice(0, i).join(" "));
+		if (left.length >= 20 && words.slice(i).join(" ").includes(left)) {
+			words = words.slice(i);
+			break;
+		}
+	}
+	for (let i = 1; i < words.length; i++) {
+		const right = words.slice(i).join(" ");
+		if (right.length >= 12 && words.slice(0, i).join(" ").endsWith(right)) {
+			words = words.slice(0, i);
+			break;
+		}
+	}
+	return words.join(" ");
+}
+
+/** Drops list items that are only fragments of a neighbor (prefix/suffix) or a mix of the end of the previous and the start of the next item. */
+function dropFragments(items: string[]): string[] {
+	return items.filter((a, i) => {
+		const prev = items[i - 1];
+		const next = items[i + 1];
+		const na = noEndPunct(a);
+		if (next !== undefined && next.length >= a.length && (next.startsWith(na) || next.endsWith(na))) return false;
+		if (prev !== undefined && prev.length > a.length && (prev.startsWith(na) || prev.endsWith(na))) return false;
+		if (prev !== undefined && next !== undefined) {
+			const w = a.split(" ");
+			for (let k = 1; k < w.length; k++) {
+				const q = w.slice(k).join(" ");
+				if (q.length >= 12 && next.startsWith(w.slice(0, k).join(" ")) && prev.endsWith(q)) return false;
+			}
+		}
+		return true;
+	});
+}
+
+/**
+ * One selection over several bullet points arrives as a single text ("lead-in • one • two"). Splits it:
+ * text before the first bullet = lead-in (parent), the items follow; duplicated or cut-off fragments are removed.
+ */
+export function splitBullets(text: string): { lead?: string; items: string[] } {
+	const parts = text.split(BULLET_SPLIT).map(repairSelection).filter(Boolean);
+	if (parts.length <= 1) return { items: parts };
+	if (STARTS_WITH_BULLET.test(text)) return { items: dropFragments(parts) };
+	const [lead, ...rest] = parts;
+	const items = dropFragments(rest);
+	return items.length ? { lead, items } : { items: [lead] };
+}
+
+export interface BuildOptions {
+	splitBullets?: boolean; // default: true
+}
+
+/** How the AI produced a changed text (needed to \"write it again\" the same way in the review dialog). */
+export interface AiMeta {
+	style: Style;
+	math?: boolean;
+	terms?: CustomTerm[];
+}
+
 export type Node =
-	| { t: "heading"; level: number; text: string; page?: string }
-	| { t: "bullet"; depth: number; text: string; page?: string }
+	| { t: "heading"; level: number; text: string; page?: string; orig?: string; ai?: AiMeta }
+	| { t: "bullet"; depth: number; text: string; tag: BulletTag; page?: string; orig?: string; ai?: AiMeta }
 	| { t: "image"; key: string; pageIndex: number; rect: number[] | null };
 
 export interface Built {
@@ -193,7 +348,7 @@ export interface Built {
 
 const MAX_LEVEL = 4;
 
-export function buildNodes(anns: Ann[], roles: Record<string, Role>): Built {
+export function buildNodes(anns: Ann[], roles: RoleMaps, opts: BuildOptions = {}): Built {
 	const sorted = [...anns].sort(byPosition);
 	const nodes: Node[] = [];
 	let title: string | undefined;
@@ -208,23 +363,31 @@ export function buildNodes(anns: Ann[], roles: Record<string, Role>): Built {
 		if (a.dateAdded && (!firstDate || a.dateAdded < firstDate)) firstDate = a.dateAdded;
 	};
 	const comment = (a: Ann) => {
-		for (const l of parseLines(a.comment, 1)) nodes.push({ t: "bullet", ...l });
+		for (const l of parseLines(a.comment, 1)) nodes.push({ t: "bullet", ...l, tag: "comment" });
 	};
 
 	for (const a of sorted) {
 		if (a.type === "highlight" || a.type === "underline") {
-			const text = clean(a.text);
-			if (!text) continue;
-			const role = roleFor(a.color, roles);
+			if (!clean(a.text)) continue;
+			const role = roleOf(a, roles);
 			if (role === "ignore") continue;
-			used(a);
-			if (role === "h0") {
-				title ??= text;
-			} else if (role.startsWith("h")) {
-				level = Number(role[1]);
-				nodes.push({ t: "heading", level, text, page: a.pageLabel });
+			if (role === "h0" || isHeading(role)) {
+				const text = repairSelection(a.text);
+				used(a);
+				if (role === "h0") title ??= text;
+				else {
+					level = Number(role[1]);
+					nodes.push({ t: "heading", level, text, page: a.pageLabel });
+				}
 			} else {
-				nodes.push({ t: "bullet", depth: 0, text: role === "example" ? `**Bsp.:** ${text}` : text, page: a.pageLabel });
+				// content: one selection over several bullet points becomes several bullets (lead-in = parent)
+				const { lead, items } = opts.splitBullets === false ? { items: [repairSelection(a.text)] } : splitBullets(a.text);
+				if (!items.length) continue;
+				used(a);
+				// a lead-in with a label role (example/definition/question) keeps the label; its items are plain facts
+				const childTag: BulletTag = role === "bold" ? "bold" : "fact";
+				if (lead) nodes.push({ t: "bullet", depth: 0, text: lead, tag: role, page: a.pageLabel });
+				for (const text of items) nodes.push({ t: "bullet", depth: lead ? 1 : 0, text, tag: lead ? childTag : role, page: a.pageLabel });
 			}
 			comment(a);
 		} else if (a.type === "image") {
@@ -241,7 +404,7 @@ export function buildNodes(anns: Ann[], roles: Record<string, Role>): Built {
 				nodes.push({ t: "heading", level, text: clean(bang[1]), page: a.pageLabel });
 				body = body.slice(bang[0].length);
 			}
-			for (const l of parseLines(body, 0)) nodes.push({ t: "bullet", ...l });
+			for (const l of parseLines(body, 0)) nodes.push({ t: "bullet", ...l, tag: "note" });
 		}
 	}
 	return {
@@ -253,9 +416,11 @@ export function buildNodes(anns: Ann[], roles: Record<string, Role>): Built {
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
+/** German: dd.mm.yyyy, English: ISO yyyy-mm-dd. */
 export function fmtDate(iso: string): string {
 	const d = new Date(iso);
-	return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
+	const [dd, mm, yyyy] = [pad(d.getDate()), pad(d.getMonth() + 1), d.getFullYear()];
+	return getLang() === "de" ? `${dd}.${mm}.${yyyy}` : `${yyyy}-${mm}-${dd}`;
 }
 
 export const toTag = (t: string) => "#" + t.replace(/^#/, "").trim().replace(/\s+/g, "-");
@@ -264,24 +429,34 @@ export interface Meta {
 	tags: string[];
 	attachmentKey: string;
 	sourceLabel: string;
-	footer?: boolean; // Standard: an
-	pageLinks?: "off" | "headings" | "all"; // Standard: aus
+	footer?: boolean; // default: on
+	keepOriginal?: boolean; // keep the original of AI-rewritten text as a hidden %%comment%%
+	pageLinks?: "off" | "headings" | "all"; // default: off
 }
 
-/** imageLinks: Annotation-Key -> fertiger Markdown-Embed (fehlt -> Hinweis). */
+/** imageLinks: annotation key -> ready Markdown embed (missing -> placeholder note). */
 export function renderNote(b: Built, meta: Meta, imageLinks: Map<string, string>): string {
 	const out: string[] = [];
 	const tags = [...new Set(meta.tags.map(toTag).filter((t) => t.length > 1))];
 	if (tags.length) out.push(tags.join(" "), "");
-	// Obsidian-Outliner-Stil wie in den Mitschriften: "# " (Ebene 1) ist eine echte Überschrift,
-	// Ebene 2-4 sind Listenpunkte ("- ## ", "\t- ### ", ...), Inhalt rückt eine Stufe unter die Überschrift.
-	// Einrückung wächst nie um mehr als 1 Stufe (sonst würde Markdown einen Codeblock daraus machen).
+	// Obsidian outliner style: "# " (level 1) is a real heading, levels 2-4 are list items
+	// ("- ## ", "\t- ### ", ...) and content is indented one step below its heading.
+	// Indentation never grows by more than one step (otherwise Markdown would turn it into a code block).
 	const mode = meta.pageLinks ?? "off";
 	const pl = (page?: string) =>
-		page ? ` [S. ${page}](zotero://open-pdf/library/items/${meta.attachmentKey}?page=${encodeURIComponent(page)})` : "";
-	let last = -1; // Einrückung der letzten Listenzeile, -1 = keine
-	let hBase = 0; // Einrückung für Inhalt unter der aktuellen Überschrift
-	const stack: { level: number; indent: number }[] = []; // aktive Überschriften (h1 = -1, keine Listenzeile)
+		page ? ` [${t("pageOne", page)}](zotero://open-pdf/library/items/${meta.attachmentKey}?page=${encodeURIComponent(page)})` : "";
+	/** Content roles: example/definition get a label, bold is emphasized, an open question becomes a checkbox task. */
+	const decorate = (tag: BulletTag, text: string) =>
+		tag === "example" ? `${t("example")} ${text}`
+		: tag === "definition" ? `${t("definition")} ${text}`
+		: tag === "bold" ? `**${text}**`
+		: tag === "question" ? `[ ] ${t("questionLabel")} ${text}`
+		: text;
+	// AI-rewritten text can keep its original as an Obsidian comment (hidden in reading view).
+	const orig = (n: { orig?: string }) => (meta.keepOriginal && n.orig ? ` %%${n.orig.replace(/%%/g, "")}%%` : "");
+	let last = -1; // indentation of the last list line, -1 = none
+	let hBase = 0; // indentation for content under the current heading
+	const stack: { level: number; indent: number }[] = []; // active headings (h1 = -1, not a list line)
 	const li = (want: number, text: string) => {
 		const d = Math.max(0, Math.min(want, last + 1));
 		last = d;
@@ -293,25 +468,26 @@ export function renderNote(b: Built, meta: Meta, imageLinks: Map<string, string>
 			while (stack.length && stack[stack.length - 1].level >= n.level) stack.pop();
 			const parent = stack.length ? stack[stack.length - 1].indent : -1;
 			if (n.level === 1) {
-				out.push("", "# " + n.text + (mode !== "off" ? pl(n.page) : ""));
+				out.push("", "# " + n.text + (mode !== "off" ? pl(n.page) : "") + orig(n));
 				last = -1;
 				stack.push({ level: 1, indent: -1 });
 				hBase = 0;
 			} else {
-				const d = li(parent + 1, "#".repeat(n.level) + " " + n.text + (mode !== "off" ? pl(n.page) : ""));
+				const d = li(parent + 1, "#".repeat(n.level) + " " + n.text + (mode !== "off" ? pl(n.page) : "") + orig(n));
 				stack.push({ level: n.level, indent: d });
 				hBase = d + 1;
 			}
-		} else if (n.t === "bullet") li(hBase + n.depth, n.text + (mode === "all" ? pl(n.page) : ""));
-		else li(hBase, imageLinks.get(n.key) ?? `*(Bild S. ${n.pageIndex + 1} konnte nicht erzeugt werden)*`);
+		} else if (n.t === "bullet")
+			li(hBase + n.depth, decorate(n.tag, n.text) + (mode === "all" ? pl(n.page) : "") + orig(n));
+		else li(hBase, imageLinks.get(n.key) ?? t("imageFailed", pageRange(n.pageIndex + 1)));
 	}
 	if (meta.footer === false) return out.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\n+/, "").replace(/\n*$/, "\n");
-	const parts = [`**Quelle:** [${meta.sourceLabel}](zotero://open-pdf/library/items/${meta.attachmentKey})`];
-	if (b.firstDate) parts.push(`Vorlesung vom ${fmtDate(b.firstDate)}`);
-	if (b.pages) parts.push(b.pages[0] === b.pages[1] ? `S. ${b.pages[0]}` : `S. ${b.pages[0]}–${b.pages[1]}`);
+	const parts = [`${t("sourceLabel")} [${meta.sourceLabel}](zotero://open-pdf/library/items/${meta.attachmentKey})`];
+	if (b.firstDate) parts.push(t("lectureOf", fmtDate(b.firstDate)));
+	if (b.pages) parts.push(pageRange(b.pages[0], b.pages[1]));
 	out.push("", "---", parts.join(" · "), "");
 	return out.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\n+/, "");
 }
 
 export const safeName = (s: string) =>
-	clean(s.replace(/[\\/:*?"<>|#^\[\]]/g, " ")).slice(0, 100) || "Vorlesung";
+	clean(s.replace(/[\\/:*?"<>|#^\[\]]/g, " ")).slice(0, 100) || t("defaultNoteName");

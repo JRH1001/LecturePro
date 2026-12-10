@@ -4,7 +4,8 @@ import { obsidianHttp } from "./ai/http";
 import { cleanOutput } from "./ai/prompts";
 import { AiConn, listModels, makeGenerate } from "./ai/providers";
 import { MODEL_PRESETS, ProfileId, ProfilePref, detectProfile } from "./ai/profiles";
-import { Provider, Targets } from "./ai/types";
+import { AiMode, Provider, Targets } from "./ai/types";
+import type { Quality } from "./ai/paragraph-types";
 import { Key, t } from "./i18n";
 import { defaultPython } from "./ai/local-t5";
 import { ModelPickModal } from "./modals";
@@ -117,6 +118,32 @@ export function renderAiSettings(app: App, p: LecturePro, el: HTMLElement, redra
 			.setValue(ai.style)
 			.onChange((v) => ((ai.style = v as typeof ai.style), save()))
 	);
+
+	new Setting(el).setName(t("optAiMode")).setDesc(t("modeDesc")).addDropdown((d) =>
+		d
+			.addOption("bullets", t("modeBullets"))
+			.addOption("paragraphs", t("modeParagraphs"))
+			.setValue(ai.mode)
+			.onChange((v) => {
+				ai.mode = v as AiMode;
+				save();
+				redraw();
+			})
+	);
+	if (ai.mode === "paragraphs") {
+		const para = ai.paragraph;
+		new Setting(el).setName(t("paraQuality")).setDesc(t("paraQualityDesc")).addDropdown((d) =>
+			d
+				.addOption("fast", t("paraQualityFast"))
+				.addOption("balanced", t("paraQualityBalanced"))
+				.addOption("thorough", t("paraQualityThorough"))
+				.setValue(para.quality)
+				.onChange((v) => ((para.quality = v as Quality), save()))
+		);
+		new Setting(el).setName(t("paraThinking")).setDesc(t("paraThinkingDesc")).addToggle((tg) => tg.setValue(para.thinking).onChange((v) => ((para.thinking = v), save())));
+		new Setting(el).setName(t("paraMax")).setDesc(t("paraMaxDesc")).addSlider((s) => s.setLimits(3, 20, 1).setValue(para.maxBullets).setDynamicTooltip().onChange((v) => ((para.maxBullets = v), save())));
+		new Setting(el).setName(t("paraSources")).setDesc(t("paraSourcesDesc")).addToggle((tg) => tg.setValue(para.sources).onChange((v) => ((para.sources = v), save())));
+	}
 
 	new Setting(el).setName(t("aiTargets")).setHeading();
 	for (const [key, label] of TARGETS)

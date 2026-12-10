@@ -21,6 +21,7 @@ export interface ModelProfile {
 	id: ProfileId;
 	first: Sampling; // first attempt: (nearly) deterministic
 	retry: Sampling; // "write it again": the vendor's recommended sampling
+	think?: Sampling; // reasoning switched on (paragraph mode): the vendors recommend slightly different values then
 	numCtx?: number; // Ollama: fixed context size (tokens)
 	keepAlive?: string; // Ollama: how long the model stays loaded
 	chatTemplateKwargs?: Record<string, unknown>; // OpenAI-compatible servers: switch thinking off
@@ -31,6 +32,7 @@ export const GENERIC: ModelProfile = {
 	id: "generic",
 	first: { temperature: 0 },
 	retry: { temperature: 0.7 },
+	think: { temperature: 0.6 },
 };
 
 /**
@@ -42,6 +44,7 @@ export const QWEN35: ModelProfile = {
 	id: "qwen35",
 	first: { temperature: 0.3, top_p: 0.8, top_k: 20 },
 	retry: { temperature: 0.7, top_p: 0.8, top_k: 20 },
+	think: { temperature: 0.6, top_p: 0.95, top_k: 20 }, // Qwen model card, thinking mode
 	numCtx: 4096,
 	keepAlive: "30m",
 	chatTemplateKwargs: { enable_thinking: false },
@@ -53,6 +56,7 @@ export const GEMMA4: ModelProfile = {
 	id: "gemma4",
 	first: { temperature: 0.3, top_p: 0.95, top_k: 64 },
 	retry: { temperature: 1.0, top_p: 0.95, top_k: 64 },
+	think: { temperature: 1.0, top_p: 0.95, top_k: 64 },
 	numCtx: 4096,
 	keepAlive: "30m",
 };

@@ -22,6 +22,24 @@ const b64 = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(
 // Load Node modules only when needed (they do not exist on mobile).
 const nodeFs = () => require("fs") as typeof import("fs");
 const nodeUrl = () => require("url") as typeof import("url");
+const PAGE_SIZE = 100; // the API's maximum per request
+const MAX_ITEMS = 5000;
+const PARALLEL_PAGES = 4; // polite towards the web API's rate limit
+
+/** Runs `fn` over `items` with at most `limit` in flight; results keep the order of `items`. */
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+	const out = new Array<R>(items.length);
+	let next = 0;
+	const worker = async () => {
+		while (next < items.length) {
+			const i = next++;
+			out[i] = await fn(items[i]);
+		}
+	};
+	await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+	return out;
+}
+
 const toBuf = (u: Uint8Array) => u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer;
 
 export class ZoteroClient {
@@ -70,12 +88,24 @@ export class ZoteroClient {
 		return (await this.raw(path, params)).json;
 	}
 
+	/** All items of a list. The first page says how many there are (Total-Results); the rest is fetched in parallel instead of page after page. */
 	private async getAll(path: string, params: Record<string, string | number> = {}): Promise<any[]> {
-		const out: any[] = [];
-		for (let start = 0; start < 5000; start += 100) {
-			const page = await this.get(path, { ...params, limit: 100, start });
-			out.push(...page);
-			if (page.length < 100) break;
+		const page = (start: number) => ({ ...params, limit: PAGE_SIZE, start });
+		const first = await this.raw(path, page(0));
+		const out: any[] = [...first.json];
+		if (first.json.length < PAGE_SIZE) return out;
+		const total = Number(first.headers?.["total-results"]);
+		if (Number.isFinite(total) && total > PAGE_SIZE) {
+			const starts: number[] = [];
+			for (let start = PAGE_SIZE; start < Math.min(total, MAX_ITEMS); start += PAGE_SIZE) starts.push(start);
+			for (const items of await mapLimit(starts, PARALLEL_PAGES, (start) => this.get(path, page(start)))) out.push(...items);
+			return out;
+		}
+		// no count in the response: page by page, until a page is not full
+		for (let start = PAGE_SIZE; start < MAX_ITEMS; start += PAGE_SIZE) {
+			const items = await this.get(path, page(start));
+			out.push(...items);
+			if (items.length < PAGE_SIZE) break;
 		}
 		return out;
 	}
@@ -140,7 +170,7 @@ export class ZoteroClient {
 	/** PDF bytes: from disk in local mode; in web mode via WebDAV (zip) or Zotero storage. */
 	async pdfBytes(attKey: string): Promise<ArrayBuffer> {
 		const s = this.s();
-		if (s.mode === "local") return toBuf(nodeFs().readFileSync(await this.localFile(attKey)));
+		if (s.mode === "local") return toBuf(await nodeFs().promises.readFile(await this.localFile(attKey))); // async: a big PDF must not freeze Obsidian while it is read
 		if (!s.webdavUrl.trim()) return (await this.raw(`/items/${attKey}/file`)).arrayBuffer;
 		const res = await this.dav(attKey, "zip");
 		if (res.status >= 400) throw new Error(this.davError(res.status));

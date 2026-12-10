@@ -6,6 +6,9 @@ import { latexNodes, parseTerms } from "./math";
 import { t } from "./i18n";
 import { ReviewOutcome, ReviewRequest, reviewRewritten } from "./ai/review";
 import { liveRewrite } from "./ai/live";
+import { countParagraphs } from "./ai/paragraphs";
+import type { ParagraphSettings } from "./ai/paragraph-types";
+import type { Chat } from "./ai/providers";
 import type { ActivityRun } from "./activity";
 import { Cache, Generate, RewriteOptions, countItems, rewriteNodes } from "./ai/rewrite";
 import { Job, titlesOf } from "./sections";
@@ -46,6 +49,8 @@ export interface AiHook {
 	live?: (run: ActivityRun, regenerate: ReviewRequest["regenerate"]) => Promise<ReviewOutcome>;
 	/** Shown in the activity center, e.g. "ollama · gemma4:12b". */
 	model?: string;
+	/** Paragraph mode (needs `live`): sections are written as continuous text instead of rewriting every bullet. */
+	paragraphs?: { chat: Chat; settings: ParagraphSettings };
 }
 
 /** Writes the notes (and images) of an export into the vault. */
@@ -77,8 +82,9 @@ export class Exporter {
 	/** Rewrite, then let the user compare, edit, "write again" or discard before anything is saved. */
 	private async rewriteAndReview(nodes: Built["nodes"], title: string, ai: AiHook): Promise<Built["nodes"]> {
 		if (ai.live) {
-			if (!countItems(nodes, ai.options)) return nodes;
-			return liveRewrite(nodes, title, { generate: ai.generate, options: ai.options, cache: ai.cache, prepare: ai.prepare, show: ai.live, info: { model: ai.model } });
+			const work = ai.paragraphs ? countParagraphs(nodes, ai.options, ai.paragraphs.settings) : countItems(nodes, ai.options);
+			if (!work) return nodes;
+			return liveRewrite(nodes, title, { generate: ai.generate, options: ai.options, cache: ai.cache, prepare: ai.prepare, show: ai.live, info: { model: ai.model }, paragraphs: ai.paragraphs });
 		}
 		return reviewRewritten(await this.rewrite(nodes, ai), title, ai);
 	}
@@ -126,10 +132,16 @@ export class Exporter {
 		const images = built.nodes.flatMap((n) => (n.t === "image" && n.rect ? [n] : []));
 		const pdf = images.length ? await source.get() : undefined;
 		if (!pdf) return links;
+		// all crops at once (pages in parallel, crops of one page share the parsed page); then name and save them in note order
+		const crops = await pdf.cropMany(images.map((im) => ({ pageIndex: im.pageIndex, rect: im.rect! })), this.settings.export.imageScale);
 		let n = 0;
-		for (const im of images) {
+		for (const [k, im] of images.entries()) {
+			const png = crops[k];
+			if (png instanceof Error) {
+				console.error("Lecture Pro: image", png);
+				continue;
+			}
 			try {
-				const png = await pdf.crop(im.pageIndex, im.rect!, this.settings.export.imageScale);
 				const path = await this.app.fileManager.getAvailablePathForAttachment(`${title} S${im.pageIndex + 1}-${++n}.png`, notePath);
 				links.set(im.key, `![[${(await this.app.vault.createBinary(path, png)).name}]]`);
 			} catch (e) {
@@ -150,6 +162,7 @@ export class Exporter {
 				footer: o.footer,
 				pageLinks: o.pageLinks,
 				keepOriginal: this.settings.ai.keepOriginal,
+				paragraphSources: this.settings.ai.paragraph.sources,
 			},
 			images
 		);

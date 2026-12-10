@@ -5,7 +5,7 @@ import { ActivityHub } from "./activity-modal";
 import { LectureSettings } from "./settings-tab";
 import { AI_KEY_ID, KEY_ID, PASS_ID } from "./secrets";
 import { Candidate, ZoteroClient } from "./zotero";
-import { AiError, makeGenerate } from "./ai/providers";
+import { AiError, makeChat, makeGenerate } from "./ai/providers";
 import { obsidianHttp } from "./ai/http";
 import { LocalT5, T5Spec, defaultPython } from "./ai/local-t5";
 import { Cache } from "./ai/rewrite";
@@ -145,16 +145,20 @@ export default class LecturePro extends Plugin {
 		// LaTeX needs a chat model; the T5 models only paraphrase German/English text
 		const chat = ai.provider !== "t5" && ai.provider !== "t5local";
 		const rewrite = this.settings.export.aiRewrite;
+		const paragraphMode = rewrite && ai.mode === "paragraphs";
 		const math = this.settings.export.aiMath && chat;
 		if (!rewrite && !math) return undefined;
 		try {
-			const generate = makeGenerate({ ai, apiKey: this.conn().aiKey }, obsidianHttp);
+			const conn = { ai, apiKey: this.conn().aiKey };
+			const generate = paragraphMode ? async () => "" : makeGenerate(conn, obsidianHttp);
+			const paragraphs = paragraphMode ? { chat: makeChat(conn, obsidianHttp), settings: ai.paragraph } : undefined; // throws for T5: those models cannot write paragraphs
 			const options = { style: ai.style, targets: ai.targets, minWords: ai.minWords, concurrency: ai.concurrency, rewrite, math, terms: parseTerms(this.settings.export.mathTerms) };
 			const prepare = ai.provider === "t5local" ? (onStatus: (m: string) => void) => this.prepareAi(onStatus) : undefined;
 			const { aiReview, activityLive } = this.settings.export;
 			const review = aiReview ? (req: Parameters<ActivityHub["review"]>[0]) => this.hub.review(req) : undefined;
-			const live = activityLive ? (run: Parameters<ActivityHub["live"]>[0], regenerate: Parameters<ActivityHub["live"]>[1]) => this.hub.live(run, regenerate, aiReview) : undefined;
-			return { generate, options, cache: this.aiCache, prepare, review, live, model: `${ai.provider} · ${ai.models[ai.provider]}` };
+			// paragraphs always run in the activity center: that is where their steps, findings and sources are shown
+			const live = activityLive || paragraphs ? (run: Parameters<ActivityHub["live"]>[0], regenerate: Parameters<ActivityHub["live"]>[1]) => this.hub.live(run, regenerate, aiReview) : undefined;
+			return { generate, options, cache: this.aiCache, prepare, review, live, paragraphs, model: `${ai.provider} · ${ai.models[ai.provider]}` };
 		} catch (e) {
 			if (!(e instanceof AiError)) throw e;
 			new Notice(t("aiFailed", e.message), 10000);

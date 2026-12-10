@@ -7,6 +7,7 @@ cd lecture-pro
 npm ci
 npm test          # runs without Obsidian (real PDFs, mock servers for the AI backends)
 npm run build     # type check + production build -> main.js
+npm run bench     # timings of the CPU-heavy parts and image crops: run it before and after a performance change
 ```
 
 ## Try it in Obsidian

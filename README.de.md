@@ -65,6 +65,23 @@ Nach der Auswahl der Vorlesung erscheint ein Dialog. **Enter = sofort erstellen*
 
 Weitere Optionen (werden als Standardwerte gemerkt): Bilder einbinden · **Bildauflösung** (Niedrig 144 dpi · Standard 216 dpi · Hoch 288 dpi · Sehr hoch 432 dpi; zu große Ausschnitte werden automatisch begrenzt) · Seitenverweise (keine / an Überschriften / an jedem Punkt) · Quellen-Fußzeile · Zotero-Tags übernehmen · Zielordner · Notiz öffnen.
 
+## Absatz-Modus (optional)
+Statt jeden Stichpunkt einzeln umzuformulieren, macht der **Absatz-Modus** aus den markierten Stichpunkten jeder Überschrift **zusammenhängenden, gegliederten Fließtext** – nur aus deinen Stichpunkten. Wähle *Umformulier-Modus → Pro Absatz* im Export-Dialog oder in den Einstellungen (braucht ein Chat-Modell: Ollama, Hugging Face, OpenAI-kompatibel; nicht T5).
+
+**Welche Stichpunkte ein Absatz werden:** Eine Überschrift oder ein Bild beendet eine Gruppe; ein langer Abschnitt wird in Gruppen von höchstens *N Stichpunkten* geteilt (Einstellung, Standard 8, bevorzugt bei einem Seitenwechsel; verschachtelte Kommentare bleiben immer bei ihrem Stichpunkt). Die Schalter „Was umformuliert werden soll“ entscheiden, welche Stichpunkte einbezogen werden; offene Fragen und ausgeschlossene Arten bleiben Stichpunkte, direkt nach dem Absatz. Winzige Gruppen bleiben unangetastet.
+
+**Was pro Absatz passiert (mehrere Modellaufrufe):**
+1. **Planen** – das Modell entscheidet, wie die Stichpunkte gruppiert und geordnet werden (z. B. Definition → Eigenschaft → Beispiel) und ob eine kurze Aufzählung passt; jeder Stichpunkt muss verwendet werden.
+2. **Schreiben** – Fließtext unter Beachtung der Rollen der Zeilen: definierte Begriffe **fett**, Beispiele als Beispiele eingeführt, eigene Kommentare als Anmerkung gekennzeichnet, Formeln als `$…$`, neutrale Verbindungswörter statt erfundener Begründungen, dieselbe Sprache wie die Stichpunkte.
+3. **Prüfen** – ein zweiter Aufruf beurteilt jeden Satz gegen die Stichpunkte („belegt / teilweise / nicht“) und nennt fehlende Stichpunkte.
+4. **Überarbeiten** – wurde etwas gefunden, bekommt das Modell die genaue Mängelliste und schreibt neu; die beste Fassung aller Runden bleibt.
+
+**Qualität** legt fest, wie viel davon läuft: *Schnell* (schreiben, eine Korrektur falls die Prüfungen etwas finden; 1–2 Aufrufe), *Ausgewogen* (alle vier Schritte, eine Überarbeitung; 3–5 Aufrufe), *Gründlich* (bis zu zwei Überarbeitungen; 3–7 Aufrufe). **Thinking** schaltet zusätzlich das eingebaute Reasoning des Modells ein, wo es eines hat (Qwen 3.x, Gemma 4, gpt-oss, DeepSeek-R1 …; deutlich langsamer); ohne übernimmt die Pipeline selbst das „Nachdenken“. Lehnt ein Modell das Thinking-Flag ab oder verbraucht es sein ganzes Budget damit, fällt das Plugin auf einen normalen Aufruf zurück.
+
+**Prüfung auf Erfundenes.** Neben dem Prüf-Aufruf läuft jeder Text durch regelbasierte Checks ohne Modell: Eine Zahl, die nicht in den Stichpunkten steht, oder ein Text, der überwiegend aus neuen Wörtern besteht, **verwirft den Absatz** (deine Stichpunkte bleiben, wie sie sind); eine geänderte Formel, ein Satz aus nicht belegten Wörtern, ein ausgelassener Stichpunkt (oder eine ausgelassene Zahl/Formel) und ein deutlich längerer Text werden als **Warnungen** neben dem Ergebnis im Aktivitätscenter gezeigt und lösen eine Überarbeitung aus. Nichts wird stillschweigend erfunden oder geht verloren: Mit *Quell-Stichpunkte behalten* (Standard) folgt jedem Absatz ein eingeklapptes Callout mit den ursprünglichen Stichpunkten.
+
+**Im Aktivitätscenter** ist jeder Absatz eine Zeile: links die Quell-Stichpunkte, rechts der Text, der aktuelle Schritt (plant / schreibt / prüft / überarbeitet), die Zahl der Modellaufrufe und die Befunde als ⚠-Zeilen. Du kannst einen Absatz von Hand bearbeiten (Strg/Cmd+Enter speichert, Enter macht einen Zeilenumbruch), ausschalten (die Stichpunkte bleiben) oder **neu schreiben lassen** (eine deutlich andere Fassung; die letzten zwei Fassungen bekommt das Modell mit). Der Absatz-Modus läuft immer im Aktivitätscenter.
+
 ## Formeln als LaTeX
 Keine Zeit, in der Vorlesung perfektes LaTeX zu tippen? Tipp es schlampig (oder gar nicht) und lass das Plugin aufräumen. Beide Schritte laufen beim Export, in Markierungen, Kommentaren und Notizen:
 
@@ -155,6 +172,8 @@ Releases: `npm version patch && git push --follow-tags` – der Release-Workflow
 | `math.ts` | Formel-Erkennung: regelbasiertes `latexify()` und der schreibweisen-unabhängige Vergleich, der die KI-Ausgabe prüft |
 | `ai/local-t5.ts`, `tools/t5_server.py` | Lokales T5: Prozess-Manager und der mitgelieferte Python-Server |
 | `diff.ts`, `ai/review.ts` | Prüfen vor dem Speichern: Wort-Diff, Übernehmen-/„Neu umschreiben“-Logik |
+| `ai/paragraphs.ts`, `ai/paragraph-prompts.ts`, `ai/paragraph-types.ts` | Absatz-Modus: Gruppierung, die Pipeline Planen → Schreiben → Prüfen → Überarbeiten, Prompts und Antwort-Parsing, Einstellungen |
+| `ai/ground.ts`, `ai/lexicon.ts` | Regelbasierte Treue-Prüfungen (erfundene Zahlen/Formeln, nicht belegte Sätze, ausgelassene Stichpunkte) und ihre Wortlisten |
 | `activity.ts`, `activity-modal.ts`, `ai/live.ts` | Aktivitätscenter: Lauf-Modell (Zeilen, Zeit, Restzeit, Handänderungen), der Dialog mit Minimieren und Verlauf und der Live-Ablauf des KI-Schritts |
 | `crop.ts` | Bildausschnitt rendern (Auflösung, Pixel-Obergrenze) |
 | `outline.ts`, `zip.ts` | PDF-Inhaltsverzeichnis, WebDAV-Zip entpacken |

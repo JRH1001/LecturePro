@@ -1,6 +1,8 @@
 // Activity center: one run of the AI step as a live list of passages (what is running, how long, first results),
 // where every result can already be edited by hand. Pure logic, no Obsidian imports; the dialog is in activity-modal.ts.
 import type { Node } from "./core";
+import type { Flag } from "./ai/ground";
+import { Placed, placeParagraphs } from "./ai/paragraphs";
 import type { ReviewItem, ReviewResult } from "./ai/review";
 import type { PlannedItem, RewriteHooks } from "./ai/rewrite";
 
@@ -18,7 +20,22 @@ export interface ActivityRow {
 	ms?: number; // how long the model needed
 	cached?: boolean; // answer came from the session cache
 	error?: string;
+	flags: Flag[]; // paragraph mode: what the fidelity checks found (warnings, or why the paragraph was rejected)
+	stage?: string; // paragraph mode: the step of the pipeline it is in (plan / write / verify / revise)
+	calls?: number; // paragraph mode: how many model calls it took
 }
+
+/** A hand-written or model-written text in its final shape: paragraphs keep their line breaks, everything else is one line. */
+export const normalizeText = (kind: ReviewItem["kind"], text: string): string =>
+	kind === "paragraph"
+		? text
+				.replace(/\r\n?/g, "\n")
+				.split("\n")
+				.map((l) => l.replace(/[ \t]+/g, " ").trim())
+				.join("\n")
+				.replace(/\n{3,}/g, "\n\n")
+				.trim()
+		: text.trim().replace(/\s+/g, " ");
 
 export type ActivityEvent = { type: "plan" } | { type: "row"; row: number } | { type: "phase" } | { type: "closed" };
 
@@ -68,7 +85,7 @@ export class ActivityRun {
 	/** A finished run built from passages that are already rewritten (the review dialog without live progress). */
 	static fromReview(title: string, items: ReviewItem[], now: () => number = Date.now): ActivityRun {
 		const run = new ActivityRun(title, {}, now);
-		run.rows = items.map((item) => ({ item, state: "done", text: item.rewritten, accepted: true, edited: false, versions: [item.rewritten] }));
+		run.rows = items.map((item) => ({ item, state: "done", text: item.rewritten, accepted: true, edited: false, versions: [item.rewritten], flags: [] }));
 		run.phase = "done";
 		run.endedAt = run.startedAt;
 		return run;
@@ -161,13 +178,14 @@ export class ActivityRun {
 	}
 
 	plan(items: PlannedItem[]) {
-		this.rows = items.map(({ index, kind, task }) => ({
-			item: { index, kind, original: task.text, rewritten: "", topic: task.topic, style: task.style, ...(task.math ? { math: true } : {}), ...(task.terms ? { terms: task.terms } : {}) },
+		this.rows = items.map(({ index, kind, task, group }) => ({
+			item: { index, kind, original: task.text, rewritten: "", topic: task.topic, style: task.style, ...(task.math ? { math: true } : {}), ...(task.terms ? { terms: task.terms } : {}), ...(group ? { group } : {}) },
 			state: this.stopRequested ? "skipped" : "queued",
 			text: task.text,
 			accepted: false,
 			edited: false,
 			versions: [],
+			flags: [],
 		}));
 		this.emit({ type: "plan" });
 	}
@@ -183,12 +201,23 @@ export class ActivityRun {
 		this.emit({ type: "row", row: i });
 	}
 
-	finish(index: number, r: { state: "done" | "kept" | "failed"; text?: string; ms: number; cached: boolean; error?: string }) {
+	/** Paragraph mode: the passage moved on to the next step of the pipeline. */
+	setStage(index: number, stage: string) {
+		const i = this.byIndex(index);
+		if (i < 0 || this.rows[i].state !== "running") return;
+		this.rows[i].stage = stage;
+		this.emit({ type: "row", row: i });
+	}
+
+	finish(index: number, r: { state: "done" | "kept" | "failed"; text?: string; ms: number; cached: boolean; error?: string; flags?: Flag[]; calls?: number }) {
 		const i = this.byIndex(index);
 		if (i < 0) return;
 		const row = this.rows[i];
 		row.ms = r.ms;
 		row.cached = r.cached;
+		row.stage = undefined;
+		if (r.calls !== undefined) row.calls = r.calls;
+		if (!row.edited) row.flags = r.flags ?? [];
 		if (row.edited) {
 			// the user's own wording wins; the model's version is only kept for "write again"
 			if (r.text) row.versions.push(r.text);
@@ -224,6 +253,7 @@ export class ActivityRun {
 			skip: (index) => this.rows[this.byIndex(index)]?.edited ?? false,
 			stopped: () => this.stopRequested,
 			started: (index) => this.start(index),
+			stage: (index, stage) => this.setStage(index, stage),
 			finished: (index, result) => this.finish(index, result),
 		};
 	}
@@ -233,10 +263,11 @@ export class ActivityRun {
 	/** Writes the passage by hand: it is used, and the model is not asked about it any more. */
 	edit(row: number, text: string) {
 		const r = this.rows[row];
-		const value = text.trim().replace(/\s+/g, " ");
+		const value = r ? normalizeText(r.item.kind, text) : "";
 		if (!r || !value) return;
 		r.text = value;
 		r.edited = true;
+		r.flags = []; // the findings belonged to the model's version
 		r.accepted = true;
 		if (r.state !== "running") r.state = "done"; // a running passage settles when the model answers
 		this.emit({ type: "row", row });
@@ -250,11 +281,12 @@ export class ActivityRun {
 	}
 
 	/** "Write again" produced a new version. */
-	addVersion(row: number, text: string) {
+	addVersion(row: number, text: string, flags: Flag[] = []) {
 		const r = this.rows[row];
 		if (!r) return;
 		r.versions.push(text);
 		r.text = text;
+		r.flags = flags;
 		r.edited = false;
 		r.accepted = true;
 		r.error = undefined;
@@ -290,21 +322,27 @@ export class ActivityRun {
 	}
 }
 
-/** Puts the decisions into the note: every accepted passage that differs from the original replaces it (and remembers the original). */
+/** Puts the decisions into the note: every accepted passage that differs from the original replaces it (and remembers the original); accepted paragraphs replace their bullets. */
 export function applyRun(nodes: Node[], rows: ActivityRow[], results: ReviewResult[]): Node[] {
 	const out = nodes.map((n) => ({ ...n })) as Node[];
+	const placed: Placed[] = [];
 	for (const r of results) {
 		const row = rows.find((x) => x.item.index === r.index);
+		if (!row) continue;
+		const text = normalizeText(row.item.kind, r.text);
+		if (row.item.group) {
+			if (r.accepted && text) placed.push({ group: row.item.group, text, flags: row.flags });
+			continue;
+		}
 		const node = out[r.index];
-		if (!row || !node || (node.t !== "heading" && node.t !== "bullet")) continue;
-		const text = r.text.trim().replace(/\s+/g, " ");
+		if (!node || (node.t !== "heading" && node.t !== "bullet")) continue;
 		if (r.accepted && text && text !== row.item.original) {
 			node.orig = row.item.original;
 			node.text = text;
 			node.ai = { style: row.item.style, ...(row.item.math ? { math: true } : {}), ...(row.item.terms ? { terms: row.item.terms } : {}) };
 		}
 	}
-	return out;
+	return placed.length ? placeParagraphs(out, placed) : out;
 }
 
 /** One line of the "recent activity" list. */

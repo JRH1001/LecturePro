@@ -166,3 +166,38 @@ test("hub: the command without a run opens the history", () => {
 	hub.show();
 	assert.equal(last(modals).opened, true);
 });
+
+test("dialog: paragraph rows (stages, findings, sources, rejected, edited) render without errors", async () => {
+	const hub = new ActivityHub({});
+	const run = new ActivityRun("Notiz", { model: "m", concurrency: 1 });
+	const outcome = track(hub.live(run, async () => ({ text: "neu", flags: [] }), true));
+	const group = (i: number) => ({ trail: ["A"], sources: [{ id: 1, node: i, tag: "fact" as const, depth: 0, text: "eins" }], members: [i], passthrough: [], math: false, sig: "s" });
+	run.plan([1, 2, 3, 4].map((i) => ({ index: i, kind: "paragraph" as const, task: { text: `• eins ${i}`, style: "bullet" as const, topic: "A" }, group: group(i) })));
+	run.start(1);
+	run.setStage(1, "verify");
+	run.finish(2, { state: "done", text: "Ein Absatz.\n\n- Punkt", ms: 900, cached: false, calls: 4, flags: [{ kind: "number", text: "1936", hard: true }, { kind: "novel", text: "Satz", detail: "a, b" }, { kind: "unsupported", text: "S", detail: "x", partial: true }, { kind: "missing", text: "M" }, { kind: "formula", text: "$x$" }, { kind: "verbose", text: "9 / 3" }] });
+	run.finish(3, { state: "kept", ms: 10, cached: false, calls: 3, flags: [{ kind: "novel", text: "alles", detail: "80 %", hard: true }] });
+	run.edit(3, "Von Hand\nzweite Zeile");
+	assert.equal(run.rows[3].text, "Von Hand\nzweite Zeile");
+	run.finish(1, { state: "kept", ms: 1, cached: false, calls: 2 }); // it was still running: stop() would wait for it
+	run.stop();
+	await run.idle();
+	hub.decide(hub.session, { action: "save", results: run.results() });
+	await settle();
+	assert.equal(outcome.get()?.action, "save");
+});
+
+test("hub: without confirmation the dialog still stays open when a paragraph has findings", async () => {
+	const hub = new ActivityHub({});
+	const run = new ActivityRun("Notiz", {});
+	const outcome = track(hub.live(run, regen, false));
+	const group = { trail: [], sources: [{ id: 1, node: 1, tag: "fact" as const, depth: 0, text: "eins" }], members: [1], passthrough: [], math: false, sig: "s" };
+	run.plan([{ index: 1, kind: "paragraph", task: { text: "• eins", style: "bullet" }, group }]);
+	run.finish(1, { state: "done", text: "Ein Absatz.", ms: 1, cached: false, flags: [{ kind: "missing", text: "M" }] });
+	run.complete();
+	await settle();
+	assert.equal(outcome.get(), undefined); // waits for the user
+	hub.decide(hub.session, { action: "save", results: run.results() });
+	await settle();
+	assert.equal(outcome.get()?.action, "save");
+});

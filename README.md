@@ -65,6 +65,23 @@ After picking the lecture a dialog appears. **Enter = create right away** (one n
 
 More options (remembered as defaults): include images · **image resolution** (Low 144 dpi · Standard 216 dpi · High 288 dpi · Very high 432 dpi; oversized crops are limited automatically) · page links (none / on headings / on every bullet) · source footer · use Zotero tags · target folder · open note.
 
+## Paragraph mode (optional)
+Instead of rewriting every bullet on its own, the **paragraph mode** turns the marked bullets of each section into **continuous, structured text** – only from your bullets. Choose *Rewriting mode → Per paragraph* in the export dialog or in the settings (needs a chat model: Ollama, Hugging Face, OpenAI-compatible; not T5).
+
+**Which bullets become one paragraph:** a heading or an image ends a group; a long section is cut into groups of at most *N bullets* (setting, default 8, preferably at a page change; nested comments always stay with their bullet). The “what to rewrite” switches decide which bullets are included; open questions and excluded kinds stay as bullets, directly after the paragraph. Tiny groups are left alone.
+
+**What happens per paragraph (several model calls):**
+1. **Plan** – the model decides how the bullets are grouped and ordered (e.g. definition → property → example) and whether a short list fits; it must use every bullet.
+2. **Write** – continuous text with the lines' roles in mind: defined terms in **bold**, examples introduced as examples, your own comments marked as remarks, formulas as `$…$`, neutral connectives instead of invented causes, same language as the bullets.
+3. **Verify** – a second call judges every sentence against the bullets (“supported / partly / not”) and lists bullets that are missing.
+4. **Revise** – if something was found, the model gets the exact list of problems and rewrites; the best version of all rounds is kept.
+
+**Quality** sets how much of this runs: *Fast* (write, one correction if the checks find something; 1–2 calls), *Balanced* (all four steps, one revision; 3–5 calls), *Thorough* (up to two revisions; 3–7 calls). **Thinking** additionally switches on the model's own reasoning where it has one (Qwen 3.x, Gemma 4, gpt-oss, DeepSeek-R1 …; much slower); without it the pipeline itself does the “thinking”. If a model rejects the thinking flag or spends its whole budget on thinking, the plugin falls back to a normal call.
+
+**Hallucination checks.** Besides the verifier, every text goes through rule based checks without a model: a number that is not in the bullets or a text that mostly consists of new words **rejects the paragraph** (your bullets stay as they are); a changed formula, a sentence made of unbacked words, a dropped bullet (or a dropped number/formula) and a text much longer than the bullets are reported as **warnings** next to the result in the activity center and trigger a revision. Nothing is silently invented or lost: with *Keep the source bullets* (default) every paragraph is followed by a folded callout with the original bullets.
+
+**In the activity center** each paragraph is a row: source bullets on the left, the text on the right, the current step (planning / writing / verifying / revising), the number of model calls and the findings as ⚠ lines. You can edit a paragraph by hand (Ctrl/Cmd+Enter saves, Enter writes a line break), switch it off (the bullets stay) or **write it again** (a clearly different version; the last two versions are given to the model). Paragraph mode always runs in the activity center.
+
 ## Formulas as LaTeX
 No time to type perfect LaTeX during a lecture? Type it sloppily (or not at all) and let the plugin clean it up. Both steps run on export, in the highlights, comments and notes:
 
@@ -155,6 +172,8 @@ Releases: `npm version patch && git push --follow-tags` – the Release workflow
 | `math.ts` | Formula detection: rule based `latexify()`, plus the notation-insensitive comparison that guards the AI output |
 | `ai/local-t5.ts`, `tools/t5_server.py` | Local T5: process manager and the bundled Python server |
 | `diff.ts`, `ai/review.ts` | Review before saving: word diff, apply/“write again” logic |
+| `ai/paragraphs.ts`, `ai/paragraph-prompts.ts`, `ai/paragraph-types.ts` | Paragraph mode: grouping, the plan → write → verify → revise pipeline, prompts and answer parsing, settings |
+| `ai/ground.ts`, `ai/lexicon.ts` | Rule based fidelity checks (invented numbers/formulas, unbacked sentences, dropped bullets) and their word lists |
 | `activity.ts`, `activity-modal.ts`, `ai/live.ts` | Activity center: run model (rows, time, ETA, hand edits), the dialog with minimize and history, and the live orchestration of the AI step |
 | `crop.ts` | Render an image crop (resolution, pixel cap) |
 | `outline.ts`, `zip.ts` | PDF table of contents, unzip WebDAV archives |

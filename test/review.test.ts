@@ -101,7 +101,7 @@ test("reviewRewritten: save applies edits/rejections and remembers them; the dia
 		cache,
 		review: async (req): Promise<ReviewOutcome> => {
 			request = req;
-			regenerated = await req.regenerate(req.items[1], 1, [req.items[1].rewritten]);
+			regenerated = (await req.regenerate(req.items[1], 1, [req.items[1].rewritten])) as string | null; // bullets: a plain string
 			return { action: "save", results: [
 				{ index: 0, accepted: true, text: "Quellen" },
 				{ index: 1, accepted: true, text: regenerated! },

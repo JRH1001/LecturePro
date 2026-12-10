@@ -1,5 +1,6 @@
 // Pure logic (annotations -> Markdown note), no Obsidian imports, fully testable.
 import { AiSettings, DEFAULT_AI, Style } from "./ai/types";
+import type { Flag } from "./ai/ground";
 import type { CustomTerm } from "./math";
 import { Key, LangPref, getLang, pageRange, t } from "./i18n";
 
@@ -334,10 +335,22 @@ export interface AiMeta {
 	terms?: CustomTerm[];
 }
 
+export interface BulletNode {
+	t: "bullet";
+	depth: number;
+	text: string;
+	tag: BulletTag;
+	page?: string;
+	orig?: string;
+	ai?: AiMeta;
+}
+
 export type Node =
 	| { t: "heading"; level: number; text: string; page?: string; orig?: string; ai?: AiMeta }
-	| { t: "bullet"; depth: number; text: string; tag: BulletTag; page?: string; orig?: string; ai?: AiMeta }
-	| { t: "image"; key: string; pageIndex: number; rect: number[] | null };
+	| BulletNode
+	| { t: "image"; key: string; pageIndex: number; rect: number[] | null }
+	/** Paragraph mode: the bullets of a section written as continuous text (Markdown: paragraphs and short lists). */
+	| { t: "paragraph"; text: string; sources: BulletNode[]; flags?: Flag[] };
 
 export interface Built {
 	title?: string;
@@ -432,6 +445,7 @@ export interface Meta {
 	footer?: boolean; // default: on
 	keepOriginal?: boolean; // keep the original of AI-rewritten text as a hidden %%comment%%
 	pageLinks?: "off" | "headings" | "all"; // default: off
+	paragraphSources?: boolean; // paragraph mode: keep the source bullets under each paragraph in a folded callout (default: on)
 }
 
 /** imageLinks: annotation key -> ready Markdown embed (missing -> placeholder note). */
@@ -477,9 +491,22 @@ export function renderNote(b: Built, meta: Meta, imageLinks: Map<string, string>
 				stack.push({ level: n.level, indent: d });
 				hBase = d + 1;
 			}
-		} else if (n.t === "bullet")
-			li(hBase + n.depth, decorate(n.tag, n.text) + (mode === "all" ? pl(n.page) : "") + orig(n));
-		else li(hBase, imageLinks.get(n.key) ?? t("imageFailed", pageRange(n.pageIndex + 1)));
+		} else if (n.t === "bullet") li(hBase + n.depth, decorate(n.tag, n.text) + (mode === "all" ? pl(n.page) : "") + orig(n));
+		else if (n.t === "paragraph") {
+			// every paragraph is one list item (the outline stays foldable); a short list inside it becomes sub-items
+			let top = -1;
+			for (const block of n.text.split(/\n{2,}/).map((b) => b.trim()).filter(Boolean)) {
+				const lines = block.split("\n");
+				if (lines.every((l) => /^-\s+/.test(l))) for (const l of lines) li(top >= 0 ? top + 1 : hBase, l.replace(/^-\s+/, ""));
+				else top = li(hBase, lines.join(" "));
+			}
+			if (mode === "all") out[out.length - 1] += [...new Set(n.sources.map((s) => s.page).filter(Boolean))].map((p) => pl(p)).join("");
+			if (meta.paragraphSources !== false && n.sources.length) {
+				const pad = "\t".repeat(hBase + 1);
+				out.push(`${pad}> [!quote]- ${t("paragraphSources", n.sources.length)}`);
+				for (const s of n.sources) out.push(`${pad}> ${"  ".repeat(s.depth)}- ${decorate(s.tag, s.text)}`);
+			}
+		} else li(hBase, imageLinks.get(n.key) ?? t("imageFailed", pageRange(n.pageIndex + 1)));
 	}
 	if (meta.footer === false) return out.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\n+/, "").replace(/\n*$/, "\n");
 	const parts = [`${t("sourceLabel")} [${meta.sourceLabel}](zotero://open-pdf/library/items/${meta.attachmentKey})`];

@@ -2,6 +2,8 @@
 import { BulletTag, Node } from "../core";
 import { accept, cleanOutput, isTooShort, Task } from "./prompts";
 import { CustomTerm, hasMath, needsLatex, termsKey } from "../math";
+import type { Flag } from "./ground";
+import type { ParagraphTask, Stage } from "./paragraph-types";
 import { RewriteStyle, Style, Targets } from "./types";
 
 /** Which target switch covers a bullet tag. Open questions are the reader's own wording and are never rewritten. */
@@ -80,9 +82,10 @@ export const countItems = (nodes: Node[], o: RewriteOptions): number => collect(
 
 /** A passage that is going to be sent to the model (what the activity center lists up front). */
 export interface PlannedItem {
-	index: number; // position in the node list
-	kind: "heading" | BulletTag;
-	task: Task;
+	index: number; // position in the node list (of a paragraph: its first bullet)
+	kind: "heading" | BulletTag | "paragraph";
+	task: Task; // of a paragraph: a stand-in (text = the source lines)
+	group?: ParagraphTask; // paragraph mode: the bullets that are written into one paragraph
 }
 
 /** Optional live view into a rewrite run (the activity center). All hooks are optional; without them nothing changes. */
@@ -93,7 +96,9 @@ export interface RewriteHooks {
 	/** true = start no more passages (running ones are finished). */
 	stopped?: () => boolean;
 	started?: (index: number) => void;
-	finished?: (index: number, result: { state: "done" | "kept" | "failed"; text?: string; ms: number; cached: boolean; error?: string }) => void;
+	/** Paragraph mode: which step of the pipeline a passage is in. */
+	stage?: (index: number, stage: Stage) => void;
+	finished?: (index: number, result: { state: "done" | "kept" | "failed"; text?: string; ms: number; cached: boolean; error?: string; flags?: Flag[]; calls?: number }) => void;
 }
 
 export async function rewriteNodes(

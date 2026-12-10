@@ -4,7 +4,7 @@ import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { AddressInfo } from "node:net";
 import { GEMMA4, GENERIC, MODEL_PRESETS, QWEN35, detectProfile, profileFor } from "../src/ai/profiles";
 import { cleanOutput } from "../src/ai/prompts";
-import { Http, makeGenerate } from "../src/ai/providers";
+import { Http, makeChat, makeGenerate } from "../src/ai/providers";
 import { DEFAULT_AI, loadAi } from "../src/ai/types";
 import { setLang } from "../src/i18n";
 
@@ -151,4 +151,94 @@ test("a real server error is not swallowed by the plain retry", async () => {
 	} finally {
 		down.close();
 	}
+});
+
+test("a rejected optional field is remembered: only the first passage pays for it (Ollama think, OpenAI-compatible extras)", async () => {
+	const ollama = await mock((_, res, body) => ("think" in body ? reply(res, 400, { error: '"gemma3:4b" does not support thinking' }) : reply(res, 200, { message: { content: "ok" } })));
+	const strict = await mock((_, res, body) =>
+		"top_k" in body || "chat_template_kwargs" in body ? reply(res, 400, { error: "unknown field" }) : reply(res, 200, { choices: [{ message: { content: "ok" } }] })
+	);
+	try {
+		const a = makeGenerate(conn("ollama", ollama.url, "gemma3:4b"), http);
+		for (let i = 0; i < 4; i++) assert.equal(await a(task), "ok");
+		assert.deepEqual(ollama.log.map((l) => "think" in l.body), [true, false, false, false, false]); // 5 requests instead of 8
+
+		const b = makeGenerate(conn("openai", `${strict.url}/v1`, "Qwen/Qwen3.5-35B-A3B"), http);
+		for (let i = 0; i < 4; i++) assert.equal(await b(task), "ok");
+		assert.deepEqual(strict.log.map((l) => "top_k" in l.body), [true, false, false, false, false]);
+	} finally {
+		ollama.close();
+		strict.close();
+	}
+});
+
+test("a request that fails for another reason does not make the generator forget its optional fields", async () => {
+	let calls = 0;
+	const flaky = await mock((_, res, body) => (++calls === 1 ? reply(res, 500, { error: "overloaded" }) : reply(res, 200, { message: { content: "ok" }, seen: "think" in body })));
+	try {
+		const gen = makeGenerate(conn("ollama", flaky.url, "gemma3:4b"), http);
+		await assert.rejects(gen(task), /overloaded/);
+		assert.equal(await gen(task), "ok");
+		assert.deepEqual(flaky.log.map((l) => "think" in l.body), [true, true]);
+	} finally {
+		flaky.close();
+	}
+});
+
+// ---------- makeChat: thinking, context size ----------
+
+const ask = { system: "S", user: "U", maxTokens: 800 };
+
+test("makeChat (Ollama): thinking on = think:true, the profile's thinking sampling, a larger context; off = think:false", async () => {
+	const srv = await mock((_, res) => reply(res, 200, { message: { content: "ok" } }));
+	try {
+		const chat = makeChat(conn("ollama", srv.url, "gemma4:12b"), http);
+		await chat({ ...ask, think: true, numCtx: 8192, maxTokens: 4300 });
+		await chat({ ...ask, numCtx: 8192 });
+		await chat(ask);
+		const [on, off, plain] = srv.log.map((l) => l.body);
+		assert.deepEqual([on.think, on.options.num_ctx, on.options.temperature, on.options.num_predict, on.options.top_k], [true, 8192, 1.0, 4300, 64]);
+		assert.deepEqual([off.think, off.options.temperature, off.options.num_ctx], [false, 0.3, 8192]);
+		assert.equal(plain.options.num_ctx, 4096); // the profile's default context when the caller does not ask for more
+		assert.deepEqual(on.messages.map((m: any) => m.role), ["system", "user"]);
+	} finally {
+		srv.close();
+	}
+});
+
+test("makeChat (Ollama): a model without thinking support is asked once, then never again", async () => {
+	const srv = await mock((_, res, body) => ("think" in body ? reply(res, 400, { error: '"x" does not support thinking' }) : reply(res, 200, { message: { content: "ok" } })));
+	try {
+		const chat = makeChat(conn("ollama", srv.url, "gemma3:4b"), http);
+		assert.equal(await chat({ ...ask, think: true }), "ok");
+		assert.equal(await chat({ ...ask, think: true }), "ok");
+		assert.deepEqual(srv.log.map((l) => "think" in l.body), [true, false, false]);
+	} finally {
+		srv.close();
+	}
+});
+
+test("makeChat (OpenAI-compatible): Qwen gets enable_thinking, other models reasoning_effort; a server that rejects it gets the plain request", async () => {
+	const qwen = await mock((_, res) => reply(res, 200, { choices: [{ message: { content: "ok" } }] }));
+	const strict = await mock((_, res, body) => ("reasoning_effort" in body ? reply(res, 400, { error: "unknown field reasoning_effort" }) : reply(res, 200, { choices: [{ message: { content: "ok" } }] })));
+	try {
+		const q = makeChat(conn("openai", `${qwen.url}/v1`, "Qwen/Qwen3.5-35B-A3B"), http);
+		await q({ ...ask, think: true });
+		await q(ask);
+		const [on, off] = qwen.log.map((l) => l.body);
+		assert.deepEqual([on.chat_template_kwargs, on.temperature, on.top_p, on.top_k], [{ enable_thinking: true }, 0.6, 0.95, 20]);
+		assert.deepEqual([off.chat_template_kwargs, off.temperature], [{ enable_thinking: false }, 0.3]);
+
+		const g = makeChat(conn("openai", `${strict.url}/v1`, "some/reasoner"), http);
+		assert.equal(await g({ ...ask, think: true }), "ok");
+		assert.equal(await g({ ...ask, think: true }), "ok");
+		assert.deepEqual(strict.log.map((l) => l.body.reasoning_effort), ["medium", undefined, undefined]); // rejected once, remembered
+	} finally {
+		qwen.close();
+		strict.close();
+	}
+});
+
+test("makeChat: T5 endpoints cannot chat", () => {
+	assert.throws(() => makeChat(conn("ollama", "http://x", "m", "auto") && { ai: { ...DEFAULT_AI, provider: "t5local" }, apiKey: "" }, http), /T5/);
 });

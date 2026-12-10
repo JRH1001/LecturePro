@@ -87,75 +87,113 @@ function ollamaOptions(profile: ModelProfile, s: Sampling, maxTokens: number): R
 const hasExtras = (p: ModelProfile) => p.first.top_k !== undefined || !!p.chatTemplateKwargs;
 
 /** OpenAI-style body. `extras` adds the non-standard fields; without them thinking models get a larger token budget. */
-function chatBody(model: string, messages: unknown[], profile: ModelProfile, s: Sampling, maxTokens: number, extras: boolean) {
+function chatBody(model: string, messages: unknown[], profile: ModelProfile, s: Sampling, maxTokens: number, extras: boolean, think = false) {
 	const body: Record<string, unknown> = { model, messages, temperature: s.temperature, max_tokens: maxTokens, stream: false };
 	if (s.top_p !== undefined) body.top_p = s.top_p;
 	if (extras) {
 		if (s.top_k !== undefined) body.top_k = s.top_k;
-		if (profile.chatTemplateKwargs) body.chat_template_kwargs = profile.chatTemplateKwargs;
+		if (profile.chatTemplateKwargs) body.chat_template_kwargs = think ? { ...profile.chatTemplateKwargs, enable_thinking: true } : profile.chatTemplateKwargs;
+		else if (think) body.reasoning_effort = "medium"; // servers for reasoning models (gpt-oss, ...) understand this; others reject it and get the plain request
 	} else if (profile.chatTemplateKwargs && profile.plainMaxTokens) {
 		body.max_tokens = Math.max(maxTokens, profile.plainMaxTokens); // thinking could not be switched off: leave room for it
 	}
 	return body;
 }
 
-/** Builds the generate function for the configured provider. Throws AiError with a readable message. */
-export function makeGenerate(c: AiConn, http: Http): (task: Task) => Promise<string> {
+/** A free-form chat request (paragraph mode): the caller writes the prompts and decides on the budget. */
+export interface ChatRequest {
+	system: string;
+	user: string;
+	maxTokens: number;
+	sampling?: "first" | "retry"; // default: first (nearly deterministic); with `think` the profile's thinking sampling is used
+	think?: boolean; // true = the model's own reasoning on (if it has one), otherwise off
+	numCtx?: number; // Ollama: context size for this request. Long prompts need more than the profile's 4096; keep it equal for all requests of a run, or the model is reloaded
+}
+export type Chat = (req: ChatRequest) => Promise<string>;
+
+function checked(c: AiConn): { provider: Provider; model: string } {
 	const { provider, models } = c.ai;
 	const model = models[provider].trim();
 	if (!model) throw new AiError(t("aiErrNoModel"));
 	if (provider === "huggingface" && !c.apiKey.trim()) throw new AiError(t("aiErrNoKey"));
+	return { provider, model };
+}
+
+/** Chat backends (Ollama, Hugging Face router, OpenAI-compatible). What a server rejects (think, extra fields) is remembered, so only the first request pays for it. */
+export function makeChat(c: AiConn, http: Http): Chat {
+	const { provider, model } = checked(c);
+	if (provider === "t5" || provider === "t5local") throw new AiError(t("aiErrNoChat"));
 	const json = { "Content-Type": "application/json" };
 	const profile = profileFor(c.ai.profile, model);
+	let sendThink = true;
+	let sendExtras = true; // "not rejected by this server so far"; whether there is anything to send is decided per request
+
+	return async (req) => {
+		const think = req.think === true;
+		const sampling = think ? profile.think ?? profile.retry : req.sampling === "retry" ? profile.retry : profile.first;
+		const messages = [
+			{ role: "system", content: req.system },
+			{ role: "user", content: req.user },
+		];
+		let answer: unknown;
+		if (provider === "ollama") {
+			const options = ollamaOptions(profile, sampling, req.maxTokens);
+			if (req.numCtx) options.num_ctx = req.numCtx;
+			const body: any = { model, messages, stream: false, ...(sendThink ? { think } : {}), options };
+			if (profile.keepAlive) body.keep_alive = profile.keepAlive;
+			const url = `${baseUrl(c)}/api/chat`;
+			let res = await send(c, http, { url, method: "POST", headers: json, body: JSON.stringify(body) }).catch((e) => e);
+			if (res instanceof AiError && sendThink && /think/i.test(res.message)) {
+				// older Ollama versions / models without thinking support reject the flag -> retry without it (and stop sending it)
+				delete body.think;
+				res = await send(c, http, { url, method: "POST", headers: json, body: JSON.stringify(body) });
+				sendThink = false; // only reached when the retry worked
+			}
+			if (res instanceof Error) throw res;
+			answer = parse(res.text)?.message?.content;
+		} else {
+			const url = `${baseUrl(c)}/chat/completions`;
+			const post = (extras: boolean) =>
+				send(c, http, { url, method: "POST", headers: { ...json, ...auth(c) }, body: JSON.stringify(chatBody(model, messages, profile, sampling, req.maxTokens, extras, think)) });
+			// Non-standard fields (top_k, chat_template_kwargs, ...) may be rejected by some servers: retry once with the plain request (and stop sending them)
+			const extras = sendExtras && (hasExtras(profile) || think);
+			let res = await post(extras).catch((e) => e);
+			if (res instanceof AiError && extras && (res.status === 400 || res.status === 422)) {
+				res = await post(false);
+				sendExtras = false; // only reached when the plain request worked
+			}
+			if (res instanceof Error) throw res;
+			answer = parse(res.text)?.choices?.[0]?.message?.content;
+		}
+		if (typeof answer !== "string" || !answer.trim()) throw new AiError(t("aiErrEmpty"));
+		return answer;
+	};
+}
+
+/** Builds the generate function for the configured provider. Throws AiError with a readable message. */
+export function makeGenerate(c: AiConn, http: Http): (task: Task) => Promise<string> {
+	const { provider, model } = checked(c);
+	const json = { "Content-Type": "application/json" };
+	const chat = provider === "t5" || provider === "t5local" ? undefined : makeChat(c, http);
 
 	return async (task) => {
 		const maxTokens = MAX_TOKENS[task.style] + (task.math ? MATH_EXTRA_TOKENS : 0);
-		const sampling = task.retry ? profile.retry : profile.first; // first attempt (nearly) deterministic, "write it again" varies
-		const temperature = sampling.temperature;
 		let answer: unknown;
-
-		if (provider === "t5" || provider === "t5local") {
+		if (!chat) {
 			const res = await send(c, http, {
 				url: provider === "t5" ? baseUrl(c).replace("{model}", model) : `${baseUrl(c)}/`, // the local server loads its model at start-up
 				method: "POST",
 				headers: { ...json, ...auth(c) },
-				body: JSON.stringify({ inputs: t5Prompt(task), parameters: { max_new_tokens: maxTokens, ...(task.retry ? { do_sample: true, temperature } : {}) } }),
+				body: JSON.stringify({ inputs: t5Prompt(task), parameters: { max_new_tokens: maxTokens, ...(task.retry ? { do_sample: true, temperature: profileFor(c.ai.profile, model).retry.temperature } : {}) } }),
 			});
 			const j = parse(res.text);
 			const first = Array.isArray(j) ? j[0] : j;
 			answer = first?.generated_text ?? first?.summary_text ?? first?.translation_text;
-		} else {
-			const { system, user } = chatPrompt(task);
-			const messages = [
-				{ role: "system", content: system },
-				{ role: "user", content: user },
-			];
-			if (provider === "ollama") {
-				const body: any = { model, messages, stream: false, think: false, options: ollamaOptions(profile, sampling, maxTokens) };
-				if (profile.keepAlive) body.keep_alive = profile.keepAlive;
-				const url = `${baseUrl(c)}/api/chat`;
-				let res = await send(c, http, { url, method: "POST", headers: json, body: JSON.stringify(body) }).catch((e) => e);
-				if (res instanceof AiError && /think/i.test(res.message)) {
-					// older Ollama versions / models without thinking support reject the flag -> retry without it
-					delete body.think;
-					res = await send(c, http, { url, method: "POST", headers: json, body: JSON.stringify(body) });
-				}
-				if (res instanceof Error) throw res;
-				answer = parse(res.text)?.message?.content;
-			} else {
-				const url = `${baseUrl(c)}/chat/completions`;
-				const post = (extras: boolean) =>
-					send(c, http, { url, method: "POST", headers: { ...json, ...auth(c) }, body: JSON.stringify(chatBody(model, messages, profile, sampling, maxTokens, extras)) });
-				const tuned = hasExtras(profile);
-				// Non-standard fields (top_k, chat_template_kwargs, ...) may be rejected by some servers: retry once with the plain request
-				let res = await post(tuned).catch((e) => e);
-				if (res instanceof AiError && tuned && (res.status === 400 || res.status === 422)) res = await post(false);
-				if (res instanceof Error) throw res;
-				answer = parse(res.text)?.choices?.[0]?.message?.content;
-			}
+			if (typeof answer !== "string" || !answer.trim()) throw new AiError(t("aiErrEmpty"));
+			return answer;
 		}
-		if (typeof answer !== "string" || !answer.trim()) throw new AiError(t("aiErrEmpty"));
-		return answer;
+		const { system, user } = chatPrompt(task);
+		return chat({ system, user, maxTokens, sampling: task.retry ? "retry" : "first" }); // first attempt (nearly) deterministic, "write it again" varies
 	};
 }
 

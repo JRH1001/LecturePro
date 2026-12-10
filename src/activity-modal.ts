@@ -2,6 +2,7 @@
 // user edit them by hand while the rest is still running. The same dialog is the review at the end. Logic: activity.ts.
 import { App, Modal, Notice } from "obsidian";
 import { ActivityEvent, ActivityRow, ActivityRun, HistoryEntry, formatDuration, historyEntry } from "./activity";
+import type { Flag } from "./ai/ground";
 import { ReviewItem, ReviewOutcome, ReviewRequest } from "./ai/review";
 import { diffWords } from "./diff";
 import { Key, t } from "./i18n";
@@ -15,7 +16,28 @@ const KIND: Record<ReviewItem["kind"], Key> = {
 	question: "kindQuestion",
 	comment: "kindComment",
 	note: "kindNote",
+	paragraph: "kindParagraph",
 };
+
+const STAGE: Record<string, Key> = { plan: "actStagePlan", write: "actStageWrite", verify: "actStageVerify", revise: "actStageRevise" };
+
+/** One finding of the fidelity checks as a sentence for the user. */
+function flagText(f: Flag): string {
+	switch (f.kind) {
+		case "number":
+			return t("flagNumber", f.text);
+		case "formula":
+			return t("flagFormula", f.text);
+		case "novel":
+			return f.hard ? t("flagNovelAll", f.detail ?? "", f.text) : t("flagNovel", f.text, f.detail ?? "");
+		case "unsupported":
+			return t("flagUnsupported", f.text, f.detail ? ` – ${f.detail}` : "");
+		case "missing":
+			return t("flagMissing", f.text);
+		case "verbose":
+			return t("flagVerbose", f.text);
+	}
+}
 
 // Removed words: tinted + struck through; added words: tinted + bold. Translucent, so it works in light and dark themes.
 const REMOVED = "background:rgba(255,90,90,.28);border-radius:3px;text-decoration:line-through";
@@ -33,6 +55,9 @@ interface Session {
 	resolve: (outcome: ReviewOutcome) => void;
 	resolved: boolean;
 }
+
+/** A used paragraph with findings (unbacked sentences, dropped bullets ...): the user should look at it before it is saved. */
+const hasWarnings = (run: ActivityRun) => run.rows.some((r) => r.state === "done" && r.accepted && r.flags.length > 0);
 
 /** Keeps the current run, the history of this session and the dialog (which can be minimized and opened again). */
 export class ActivityHub {
@@ -93,7 +118,7 @@ export class ActivityHub {
 		if (run.phase === "failed") {
 			if (session.confirm) return; // stay open: the user decides what to do with the originals
 			new Notice(t("aiFailed", run.error ?? ""), 10000);
-		} else if (session.confirm && !nothingToReview) return;
+		} else if ((session.confirm || hasWarnings(run)) && !nothingToReview) return; // findings of the fidelity checks are for the user to see, whatever the review setting
 		const s = run.stats();
 		if (run.phase === "done" && s.total) new Notice(t("aiDone", s.rewritten, s.kept, s.failed), 6000);
 		this.decide(session, { action: "save", results: run.results() });
@@ -318,11 +343,13 @@ class ActivityModal extends Modal {
 		if (row.edited) tags.push(t("actByHand"));
 		else if (row.cached) tags.push(t("actCached"));
 		else if (row.ms !== undefined) tags.push(`${(row.ms / 1000).toFixed(1)} s`);
+		if (row.calls) tags.push(t("actCalls", row.calls));
 		el.createDiv({ cls: HINT, attr: { style: "grid-column:1/-1" } }).setText(tags.join(" · "));
 
 		// Changes are only marked while the result is switched on: a discarded passage shows the plain original.
 		const hasResult = row.state === "done";
-		const diff = hasResult && row.accepted ? diffWords(row.item.original, row.text) : null;
+		const para = row.item.kind === "paragraph";
+		const diff = !para && hasResult && row.accepted ? diffWords(row.item.original, row.text) : null; // a paragraph is not a rewording of its bullets: no word diff
 		const left = el.createDiv({ attr: { style: CELL } });
 		for (const s of diff ? diff.left : [{ text: row.item.original, changed: false }]) left.createSpan({ text: s.text, attr: { style: s.changed ? REMOVED : "" } });
 
@@ -333,6 +360,7 @@ class ActivityModal extends Modal {
 			right.setAttribute("style", `${CELL};${DIM}`);
 			right.setText(this.placeholder(row));
 		}
+		if (para && !this.editing.has(i)) for (const f of row.flags) right.createDiv({ text: `⚠ ${flagText(f)}`, cls: HINT, attr: { style: "margin-top:.4em;white-space:normal" } });
 
 		const ctrl = el.createDiv({ attr: { style: "grid-column:1/-1;display:flex;gap:.6em;align-items:center;flex-wrap:wrap" } });
 		const use = ctrl.createEl("label", { attr: { style: "display:flex;gap:.3em;align-items:center" } });
@@ -355,18 +383,19 @@ class ActivityModal extends Modal {
 			case "queued":
 				return t("actQueued");
 			case "running":
-				return t("actRunning");
+				return row.stage ? t(STAGE[row.stage] ?? "actRunning") : t("actRunning");
 			case "failed":
 				return t("actFailedRow", row.error ?? "");
 			case "skipped":
 				return t("actSkipped");
 			default:
-				return t("actKeptRow");
+				return row.item.kind === "paragraph" ? t("actParaKept") : t("actKeptRow");
 		}
 	}
 
 	private renderEditor(cell: HTMLElement, i: number, row: ActivityRow) {
-		const box = cell.createEl("textarea", { attr: { rows: "3", style: "width:100%;resize:vertical" } });
+		const para = row.item.kind === "paragraph";
+		const box = cell.createEl("textarea", { attr: { rows: para ? "9" : "3", style: "width:100%;resize:vertical" } });
 		box.value = row.text;
 		const commit = () => {
 			this.editing.delete(i);
@@ -377,7 +406,8 @@ class ActivityModal extends Modal {
 		};
 		box.onblur = commit;
 		box.onkeydown = (e) => {
-			if (e.key !== "Enter" || e.shiftKey) return;
+			// a paragraph has line breaks: Enter writes one, Ctrl/Cmd+Enter saves
+			if (e.key !== "Enter" || e.shiftKey || (para && !(e.ctrlKey || e.metaKey))) return;
 			e.preventDefault();
 			box.onblur = null; // commit once, not twice
 			commit();
@@ -393,7 +423,7 @@ class ActivityModal extends Modal {
 		this.renderRow(i);
 		try {
 			const next = await session.regenerate(row.item, row.versions.length, row.versions);
-			if (next) run.addVersion(i, next);
+			if (next) typeof next === "string" ? run.addVersion(i, next) : run.addVersion(i, next.text, next.flags);
 			else new Notice(t("revRejected"), 6000);
 		} catch (e: any) {
 			new Notice(t("revFailed", e?.message ?? e), 8000);

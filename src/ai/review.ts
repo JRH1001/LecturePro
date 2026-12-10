@@ -2,6 +2,9 @@
 import { BulletTag, Node } from "../core";
 import type { CustomTerm } from "../math";
 import { accept, cleanOutput } from "./prompts";
+import type { Flag } from "./ground";
+import { paragraphKey } from "./paragraphs";
+import type { ParagraphTask } from "./paragraph-types";
 import { Cache, Generate, cacheKey } from "./rewrite";
 import { RewriteStyle, Style } from "./types";
 
@@ -10,13 +13,14 @@ export class ExportCancelled extends Error {}
 
 export interface ReviewItem {
 	index: number; // position in the node list
-	kind: "heading" | BulletTag;
-	original: string;
+	kind: "heading" | BulletTag | "paragraph";
+	original: string; // of a paragraph: its source bullets, one per line
 	rewritten: string;
 	topic?: string; // nearest heading above (context for the model)
 	style: Style;
 	math?: boolean; // the passage has formulas (LaTeX rules apply when it is written again)
 	terms?: CustomTerm[]; // the user's own notation list that was in effect
+	group?: ParagraphTask; // paragraph mode: the bullets this paragraph is written from
 }
 
 export interface ReviewResult {
@@ -25,11 +29,17 @@ export interface ReviewResult {
 	text: string; // the (possibly edited) rewritten text
 }
 
+/** A new version from "write it again"; in paragraph mode with the findings of the fidelity checks. */
+export interface RegenResult {
+	text: string;
+	flags: Flag[];
+}
+
 /** What the review dialog gets: the changed passages and a way to "write it again". */
 export interface ReviewRequest {
 	title: string; // name of the note being reviewed
 	items: ReviewItem[];
-	regenerate: (item: ReviewItem, attempt: number, previous: string[]) => Promise<string | null>;
+	regenerate: (item: ReviewItem, attempt: number, previous: string[]) => Promise<string | RegenResult | null>;
 }
 
 export type ReviewOutcome =
@@ -112,6 +122,9 @@ export async function reviewRewritten(rewritten: Node[], title: string, ai: Revi
 export function rememberDecisions(cache: Cache, items: ReviewItem[], results: ReviewResult[]) {
 	for (const r of results) {
 		const item = items.find((i) => i.index === r.index);
-		if (item) cache.set(cacheKey({ text: item.original, topic: item.topic, style: item.style, math: item.math, terms: item.terms }), r.accepted && r.text.trim() ? r.text.trim() : item.original);
+		if (!item) continue;
+		const accepted = r.accepted && r.text.trim();
+		if (item.group) cache.set(paragraphKey(item.group), JSON.stringify(accepted ? { text: r.text.trim(), flags: [], calls: 0 } : { text: "", flags: [], calls: 0, rejected: true }));
+		else cache.set(cacheKey({ text: item.original, topic: item.topic, style: item.style, math: item.math, terms: item.terms }), accepted ? r.text.trim() : item.original);
 	}
 }

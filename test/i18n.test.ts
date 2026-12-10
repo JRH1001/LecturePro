@@ -45,9 +45,9 @@ test("English note: labels, ISO date, page labels", () => {
 
 test("no hard-coded German left in src (everything goes through i18n.ts)", () => {
 	const german = /[äöüÄÖÜß]|\b(Notiz|Notizen|Vorlesung|Markierung|Markierungen|Bitte|Keine|nicht|Seite|Seiten|Bild|Bilder|Quelle|Abschnitt|Einstellung|Einstellungen|Erstellen|Abbrechen|Fehler|Überschrift)\b/;
-	// prompts.ts contains German few-shot examples on purpose
+	// prompts.ts / paragraph-prompts.ts contain German few-shot examples, lexicon.ts German stop words, on purpose
 	const files = [...readdirSync("src").map((f) => `src/${f}`), ...readdirSync("src/ai").map((f) => `src/ai/${f}`)].filter(
-		(f) => f.endsWith(".ts") && !f.endsWith("i18n.ts") && !f.endsWith("prompts.ts")
+		(f) => f.endsWith(".ts") && !f.endsWith("i18n.ts") && !f.endsWith("prompts.ts") && !f.endsWith("lexicon.ts")
 	);
 	for (const f of files) {
 		readFileSync(f, "utf8").split("\n").forEach((line, i) => {

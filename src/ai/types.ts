@@ -1,5 +1,6 @@
 // Settings and types for the optional AI rewriting. No Obsidian imports.
 
+import { DEFAULT_PARAGRAPH, ParagraphSettings, loadParagraph } from "./paragraph-types";
 import { ProfilePref } from "./profiles";
 
 export type Provider = "ollama" | "huggingface" | "openai" | "t5" | "t5local";
@@ -24,11 +25,16 @@ export interface Targets {
 	note: boolean; // lines of sticky notes
 }
 
+/** bullets = every bullet is rewritten on its own; paragraphs = the bullets of a section are written into continuous text. */
+export type AiMode = "bullets" | "paragraphs";
+
 export interface AiSettings {
 	provider: Provider;
 	urls: Record<Provider, string>;
 	models: Record<Provider, string>;
 	profile: ProfilePref; // tuned settings per model family ("auto" = detect from the model name)
+	mode: AiMode;
+	paragraph: ParagraphSettings; // settings of the paragraph mode
 	style: RewriteStyle; // style for facts/examples
 	targets: Targets;
 	minWords: number; // passages shorter than this are left alone
@@ -57,6 +63,8 @@ export const DEFAULT_AI: AiSettings = {
 		t5local: "google/flan-t5-base",
 	},
 	profile: "auto",
+	mode: "bullets",
+	paragraph: DEFAULT_PARAGRAPH,
 	style: "bullet",
 	targets: { fact: true, example: true, heading: false, comment: false, note: false },
 	minWords: 3,
@@ -81,6 +89,8 @@ export function loadAi(saved: any): AiSettings {
 		urls: rec("urls"),
 		models: rec("models"),
 		profile: ["auto", "qwen35", "gemma4", "generic"].includes(saved?.profile) ? saved.profile : d.profile,
+		mode: saved?.mode === "paragraphs" ? "paragraphs" : "bullets",
+		paragraph: loadParagraph(saved?.paragraph),
 		style: saved?.style === "sentence" ? "sentence" : "bullet",
 		targets: Object.fromEntries(
 			Object.entries(d.targets).map(([k, v]) => [k, typeof saved?.targets?.[k] === "boolean" ? saved.targets[k] : v])

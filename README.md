@@ -1,6 +1,6 @@
 # Lecture Pro
 
-Zotero highlights → a ready-made lecture summary in Obsidian. No AI, fully algorithmic.
+Zotero highlights → a ready-made lecture summary in Obsidian. With Ollama, huggingface, ChatGPT and other integration. BUT ALSO just algorithmic import, if you (understandably) doubt AI. (But dw, even with AI, you keep full control and can recheck everything before any action happens).
 
 🇩🇪 [Deutsche Version](README.de.md) · The interface and the generated notes come in **English and German** (setting “Language”, default: same as Obsidian).
 

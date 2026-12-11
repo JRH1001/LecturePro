@@ -1,6 +1,6 @@
 # Lecture Pro
 
-Zotero-Markierungen → fertige Vorlesungs-Zusammenfassung in Obsidian. Ohne KI, rein algorithmisch.
+Zotero-Markierungen → fertige Vorlesungs-Zusammenfassung in Obsidian. 
 
 🇬🇧 [English version](README.md) · Oberfläche und erzeugte Notizen gibt es auf **Deutsch und Englisch** (Einstellung „Sprache“, Standard: wie Obsidian).
 

@@ -65,14 +65,19 @@ Nach der Auswahl der Vorlesung erscheint ein Dialog. **Enter = sofort erstellen*
 
 Weitere Optionen (werden als Standardwerte gemerkt): Bilder einbinden · **Bildauflösung** (Niedrig 144 dpi · Standard 216 dpi · Hoch 288 dpi · Sehr hoch 432 dpi; zu große Ausschnitte werden automatisch begrenzt) · Seitenverweise (keine / an Überschriften / an jedem Punkt) · Quellen-Fußzeile · Zotero-Tags übernehmen · Zielordner · Notiz öffnen.
 
-## Absatz-Modus (optional)
-Statt jeden Stichpunkt einzeln umzuformulieren, macht der **Absatz-Modus** aus den markierten Stichpunkten jeder Überschrift **zusammenhängenden, gegliederten Fließtext** – nur aus deinen Stichpunkten. Wähle *Umformulier-Modus → Pro Absatz* im Export-Dialog oder in den Einstellungen (braucht ein Chat-Modell: Ollama, Hugging Face, OpenAI-kompatibel; nicht T5).
+## Abschnitts-Modus: Stichpunkte oder Absätze (optional)
+Statt jeden Stichpunkt einzeln umzuformulieren, fasst der **Abschnitts-Modus** die markierten Stichpunkte jeder Überschrift zu **einem gegliederten Stück Notizen** zusammen – nur aus deinen Stichpunkten. Wähle *Umformulier-Modus → Pro Abschnitt* im Export-Dialog oder in den Einstellungen (braucht ein Chat-Modell: Ollama, Hugging Face, OpenAI-kompatibel; nicht T5). Die **Ausgabeform** bestimmt, was herauskommt:
+
+- **Strukturierte Stichpunkte (Standard):** Die Notizen bleiben eine Stichpunktliste, aber eine aufgeräumte: Zusammengehöriges wird ein Oberpunkt mit Unterpunkten (Details, Bedingungen, Beispiele, deine eigenen Anmerkungen, bis zu drei Ebenen), Doppeltes wird zusammengelegt, die Reihenfolge ist logisch (Definition → Eigenschaften → Beispiel → Folgerung), definierte Begriffe sind **fett**, die Formulierung ist knapp und telegrammartig statt in ganzen Sätzen. In der Notiz sind es ganz normale Gliederungspunkte, Falten und Navigation funktionieren wie gewohnt.
+- **Fließtext:** zusammenhängende Absätze (zwei bis fünf Sätze, kurze Aufzählungen bei drei oder mehr gleichartigen Punkten).
+
+Alles Weitere (Gruppierung, Pipeline, Prüfungen, Aktivitätscenter) funktioniert für beide Formen gleich.
 
 **Welche Stichpunkte ein Absatz werden:** Eine Überschrift oder ein Bild beendet eine Gruppe; ein langer Abschnitt wird in Gruppen von höchstens *N Stichpunkten* geteilt (Einstellung, Standard 8, bevorzugt bei einem Seitenwechsel; verschachtelte Kommentare bleiben immer bei ihrem Stichpunkt). Die Schalter „Was umformuliert werden soll“ entscheiden, welche Stichpunkte einbezogen werden; offene Fragen und ausgeschlossene Arten bleiben Stichpunkte, direkt nach dem Absatz. Winzige Gruppen bleiben unangetastet.
 
 **Was pro Absatz passiert (mehrere Modellaufrufe):**
 1. **Planen** – das Modell entscheidet, wie die Stichpunkte gruppiert und geordnet werden (z. B. Definition → Eigenschaft → Beispiel) und ob eine kurze Aufzählung passt; jeder Stichpunkt muss verwendet werden.
-2. **Schreiben** – Fließtext unter Beachtung der Rollen der Zeilen: definierte Begriffe **fett**, Beispiele als Beispiele eingeführt, eigene Kommentare als Anmerkung gekennzeichnet, Formeln als `$…$`, neutrale Verbindungswörter statt erfundener Begründungen, dieselbe Sprache wie die Stichpunkte.
+2. **Schreiben** – die Stichpunktliste (oder der Text) unter Beachtung der Rollen der Zeilen: definierte Begriffe **fett**, Beispiele als Beispiele eingeführt, eigene Kommentare als Anmerkung gekennzeichnet, Formeln als `$…$`, keine erfundenen Begründungen, dieselbe Sprache wie die Stichpunkte.
 3. **Prüfen** – ein zweiter Aufruf beurteilt jeden Satz gegen die Stichpunkte („belegt / teilweise / nicht“) und nennt fehlende Stichpunkte.
 4. **Überarbeiten** – wurde etwas gefunden, bekommt das Modell die genaue Mängelliste und schreibt neu; die beste Fassung aller Runden bleibt.
 
@@ -80,7 +85,7 @@ Statt jeden Stichpunkt einzeln umzuformulieren, macht der **Absatz-Modus** aus d
 
 **Prüfung auf Erfundenes.** Neben dem Prüf-Aufruf läuft jeder Text durch regelbasierte Checks ohne Modell: Eine Zahl, die nicht in den Stichpunkten steht, oder ein Text, der überwiegend aus neuen Wörtern besteht, **verwirft den Absatz** (deine Stichpunkte bleiben, wie sie sind); eine geänderte Formel, ein Satz aus nicht belegten Wörtern, ein ausgelassener Stichpunkt (oder eine ausgelassene Zahl/Formel) und ein deutlich längerer Text werden als **Warnungen** neben dem Ergebnis im Aktivitätscenter gezeigt und lösen eine Überarbeitung aus. Nichts wird stillschweigend erfunden oder geht verloren: Mit *Quell-Stichpunkte behalten* (Standard) folgt jedem Absatz ein eingeklapptes Callout mit den ursprünglichen Stichpunkten.
 
-**Im Aktivitätscenter** ist jeder Absatz eine Zeile: links die Quell-Stichpunkte, rechts der Text, der aktuelle Schritt (plant / schreibt / prüft / überarbeitet), die Zahl der Modellaufrufe und die Befunde als ⚠-Zeilen. Du kannst einen Absatz von Hand bearbeiten (Strg/Cmd+Enter speichert, Enter macht einen Zeilenumbruch), ausschalten (die Stichpunkte bleiben) oder **neu schreiben lassen** (eine deutlich andere Fassung; die letzten zwei Fassungen bekommt das Modell mit). Der Absatz-Modus läuft immer im Aktivitätscenter.
+**Im Aktivitätscenter** ist jede Gruppe (Absatz oder Stichpunktliste) eine Zeile: links die Quell-Stichpunkte, rechts der Text, der aktuelle Schritt (plant / schreibt / prüft / überarbeitet), die Zahl der Modellaufrufe und die Befunde als ⚠-Zeilen. Du kannst einen Absatz von Hand bearbeiten (Strg/Cmd+Enter speichert, Enter macht einen Zeilenumbruch), ausschalten (die Stichpunkte bleiben) oder **neu schreiben lassen** (eine deutlich andere Fassung; die letzten zwei Fassungen bekommt das Modell mit). Der Absatz-Modus läuft immer im Aktivitätscenter.
 
 ## Formeln als LaTeX
 Keine Zeit, in der Vorlesung perfektes LaTeX zu tippen? Tipp es schlampig (oder gar nicht) und lass das Plugin aufräumen. Beide Schritte laufen beim Export, in Markierungen, Kommentaren und Notizen:

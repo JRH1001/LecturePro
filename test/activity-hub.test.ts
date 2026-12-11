@@ -171,7 +171,7 @@ test("dialog: paragraph rows (stages, findings, sources, rejected, edited) rende
 	const hub = new ActivityHub({});
 	const run = new ActivityRun("Notiz", { model: "m", concurrency: 1 });
 	const outcome = track(hub.live(run, async () => ({ text: "neu", flags: [] }), true));
-	const group = (i: number) => ({ trail: ["A"], sources: [{ id: 1, node: i, tag: "fact" as const, depth: 0, text: "eins" }], members: [i], passthrough: [], math: false, sig: "s" });
+	const group = (i: number) => ({ trail: ["A"], sources: [{ id: 1, node: i, tag: "fact" as const, depth: 0, text: "eins" }], members: [i], passthrough: [], math: false, format: "prose" as const, sig: "s" });
 	run.plan([1, 2, 3, 4].map((i) => ({ index: i, kind: "paragraph" as const, task: { text: `• eins ${i}`, style: "bullet" as const, topic: "A" }, group: group(i) })));
 	run.start(1);
 	run.setStage(1, "verify");
@@ -191,7 +191,7 @@ test("hub: without confirmation the dialog still stays open when a paragraph has
 	const hub = new ActivityHub({});
 	const run = new ActivityRun("Notiz", {});
 	const outcome = track(hub.live(run, regen, false));
-	const group = { trail: [], sources: [{ id: 1, node: 1, tag: "fact" as const, depth: 0, text: "eins" }], members: [1], passthrough: [], math: false, sig: "s" };
+	const group = { trail: [], sources: [{ id: 1, node: 1, tag: "fact" as const, depth: 0, text: "eins" }], members: [1], passthrough: [], math: false, format: "bullets" as const, sig: "s" };
 	run.plan([{ index: 1, kind: "paragraph", task: { text: "• eins", style: "bullet" }, group }]);
 	run.finish(1, { state: "done", text: "Ein Absatz.", ms: 1, cached: false, flags: [{ kind: "missing", text: "M" }] });
 	run.complete();

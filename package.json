@@ -1,6 +1,6 @@
 {
   "name": "lecture-pro",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "description": "Obsidian plugin: Zotero highlights become a ready-made lecture summary (with optional AI rewriting and automatic LaTeX formulas).",
   "private": true,
   "license": "MIT",
@@ -20,7 +20,8 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts",
     "version": "node version-bump.mjs && git add manifest.json versions.json",
-    "bench": "tsx bench/bench.ts"
+    "bench": "tsx bench/bench.ts",
+    "compare": "tsx bench/compare.ts"
   },
   "devDependencies": {
     "@napi-rs/canvas": "^1.1.0",

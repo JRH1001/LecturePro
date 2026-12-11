@@ -31,7 +31,10 @@ export const normalizeText = (kind: ReviewItem["kind"], text: string): string =>
 		? text
 				.replace(/\r\n?/g, "\n")
 				.split("\n")
-				.map((l) => l.replace(/[ \t]+/g, " ").trim())
+				.map((l) => {
+					const indent = /^[ \t]+(?=[-*•]\s)/.exec(l)?.[0].replace(/\t/g, "  ") ?? ""; // the depth of a sub-bullet is its indentation
+					return indent + l.replace(/^[ \t]+/, "").replace(/[ \t]+/g, " ").trim();
+				})
 				.join("\n")
 				.replace(/\n{3,}/g, "\n\n")
 				.trim()

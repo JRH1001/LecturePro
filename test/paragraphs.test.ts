@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ActivityRun, applyRun } from "../src/activity";
+import { ActivityRun, applyRun, normalizeText } from "../src/activity";
 import { checkParagraph, splitSentences } from "../src/ai/ground";
 import { liveRewrite } from "../src/ai/live";
-import { WRITE_EXAMPLES, cleanParagraph, extractJson, parsePlan, parseVerdict } from "../src/ai/paragraph-prompts";
+import { BULLET_EXAMPLES, WRITE_EXAMPLES, cleanBullets, cleanParagraph, extractJson, parsePlan, parseVerdict } from "../src/ai/paragraph-prompts";
 import { DEFAULT_PARAGRAPH, ParagraphSettings, Stage, loadParagraph, pipelineFor } from "../src/ai/paragraph-types";
 import { groupNodes, paragraphKey, planParagraphs, regenerateParagraph, rewriteParagraphs, writeParagraph } from "../src/ai/paragraphs";
 import { AiError, Chat, ChatRequest } from "../src/ai/providers";
@@ -25,7 +25,7 @@ const opts = (o: Partial<RewriteOptions> = {}): RewriteOptions => ({
 	rewrite: true,
 	...o,
 });
-const settings = (o: Partial<ParagraphSettings> = {}): ParagraphSettings => ({ ...DEFAULT_PARAGRAPH, ...o });
+const settings = (o: Partial<ParagraphSettings> = {}): ParagraphSettings => ({ ...DEFAULT_PARAGRAPH, format: "prose", ...o }); // the older tests are about continuous text
 const text = (n: Node) => (n as { text: string }).text;
 
 const [GERMAN, ENGLISH] = WRITE_EXAMPLES;
@@ -163,7 +163,8 @@ test("planParagraphs: numbered sources, parents, display text, math flag, cache 
 	assert.equal(item.index, 1);
 	assert.deepEqual(g.sources.map((s) => [s.id, s.tag, s.depth, s.parent]), [[1, "definition", 0, undefined], [2, "fact", 0, undefined], [3, "example", 0, undefined], [4, "comment", 1, 3]]);
 	assert.equal(g.math, true);
-	assert.equal(g.sig, "balanced|think|ollama · m");
+	assert.equal(g.sig, "balanced|think|prose|ollama · m");
+	assert.equal(g.format, "prose");
 	assert.match(item.task.text, /^• Eine Funktion/);
 	assert.match(item.task.text, /\n {2}• Zweite Ableitung/);
 	assert.notEqual(paragraphKey(g), paragraphKey({ ...g, sig: "fast|plain|m" }));
@@ -454,6 +455,117 @@ test("settings: mode and paragraph options are loaded with safe defaults", () =>
 	assert.deepEqual(loadAi({}).paragraph, DEFAULT_PARAGRAPH);
 	assert.equal(loadAi({ mode: "paragraphs" }).mode, "paragraphs");
 	assert.equal(loadAi({ mode: "nonsense" }).mode, "bullets");
-	assert.deepEqual(loadParagraph({ quality: "thorough", thinking: true, maxBullets: 99, sources: false }), { quality: "thorough", thinking: true, maxBullets: 20, sources: false });
+	assert.deepEqual(loadParagraph({ format: "prose", quality: "thorough", thinking: true, maxBullets: 99, sources: false }), { format: "prose", quality: "thorough", thinking: true, maxBullets: 20, sources: false });
+	assert.equal(loadParagraph({}).format, "bullets"); // the default stays with bullets
+	assert.equal(loadParagraph({ format: "poem" }).format, "bullets");
 	assert.deepEqual(loadParagraph({ quality: "x", maxBullets: 1, thinking: "yes" }), { ...DEFAULT_PARAGRAPH, maxBullets: 3 });
+});
+
+// ---------- output form: structured bullets ----------
+
+const bulletSettings = (o: Partial<ParagraphSettings> = {}) => settings({ format: "bullets", ...o });
+const [BULLETS_DE, BULLETS_EN] = BULLET_EXAMPLES;
+
+test("bullets: the writer's examples pass the same fidelity checks as real output", () => {
+	for (const ex of BULLET_EXAMPLES) assert.deepEqual(checkParagraph(ex.sources, ex.text, [ex.trail.join(" ")]).flags, []);
+	for (const ex of BULLET_EXAMPLES) assert.equal(cleanBullets(ex.text), ex.text); // and they are already in the canonical shape
+});
+
+test("cleanBullets: markers, indentation, labels, fences, headings and prose lines become one clean list", () => {
+	assert.equal(
+		cleanBullets("<think>x</think>```markdown\nList:\n## Titel\n* Oben\n    * Unten A\n    • Unten B\n        - Ganz unten\n\n1. Zweiter Oberpunkt\nEine Zeile ohne Marker\n```"),
+		["- Titel", "- Oben", "  - Unten A", "  - Unten B", "    - Ganz unten", "- Zweiter Oberpunkt", "- Eine Zeile ohne Marker"].join("\n")
+	);
+	assert.equal(cleanBullets("- A\n\t- B\n\t\t- C\n\t\t\t- D"), "- A\n  - B\n    - C\n    - D"); // three levels at most
+	assert.equal(cleanBullets("    - Eingerückt ohne Eltern\n- Zweiter"), "- Eingerückt ohne Eltern\n- Zweiter"); // never deeper than the line above + 1
+	assert.equal(cleanBullets("- Mit \\(x^2\\) und $$y$$"), "- Mit $x^2$ und $y$");
+});
+
+test("bullets: planning allows more items, the prompts ask for a compact list, the answer is normalized", async () => {
+	const six = JSON.stringify({ paragraphs: Array.from({ length: 6 }, (_, i) => ({ point: `p${i}`, ids: [i + 1] })) });
+	assert.equal(parsePlan(six, [1, 2, 3, 4, 5, 6], 8)!.paragraphs.length, 6);
+	const m = model({
+		plan: () => planAll(),
+		write: () => "* **Konvexe Funktion** $f$: $f(\\lambda x + (1-\\lambda) y) \\le \\lambda f(x) + (1-\\lambda) f(y)$ für alle $\\lambda \\in [0,1]$\n    * Graph liegt unterhalb jeder Sekante\n    * Beispiel: $f(x) = x^2$ ist konvex\n        * Anmerkung: zweite Ableitung ist $2 > 0$",
+		verify: () => allYes(4),
+	});
+	const task = firstTask(convexity(), bulletSettings());
+	assert.equal(task.format, "bullets");
+	const r = await writeParagraph(task, { chat: m.chat, settings: bulletSettings() });
+	assert.deepEqual([r.text, r.flags, r.calls], [BULLETS_DE.text, [], 3]);
+	const [plan, write] = m.calls;
+	assert.match(plan.req.system, /structured bullet list/);
+	assert.doesNotMatch(plan.req.system, /"form"/); // no prose/list choice in bullet mode
+	assert.match(write.req.system, /Output a Markdown list/);
+	assert.match(write.req.system, /telegram-like/);
+	assert.doesNotMatch(write.req.system, /two to five sentences/);
+	assert.match(write.req.user, /one top-level bullet per item/);
+	assert.match(write.req.user, /Write the bullet list now/);
+	assert.doesNotMatch(write.req.user, /\(prose\)/);
+});
+
+test("bullets: a revision asks for the corrected list; the same checks reject what was invented", async () => {
+	const bad = BULLETS_DE.text.replace("Graph liegt", "Seit 1936 liegt der Graph");
+	const m = model({ plan: () => planAll(), write: () => bad, revise: () => BULLETS_DE.text, verify: () => allYes(4) });
+	const r = await writeParagraph(firstTask(convexity(), bulletSettings()), { chat: m.chat, settings: bulletSettings() });
+	assert.equal(r.text, BULLETS_DE.text);
+	assert.match(m.calls.find((c) => c.stage === "revise")!.req.user, /Write the complete corrected list/);
+	const stuck = model({ plan: () => planAll(), write: () => bad, revise: () => bad });
+	const rejected = await writeParagraph(firstTask(convexity(), bulletSettings()), { chat: stuck.chat, settings: bulletSettings() });
+	assert.deepEqual([rejected.rejected, rejected.text], [true, ""]);
+});
+
+test("bullets: the cache and the signature depend on the output form", () => {
+	const a = firstTask(convexity(), bulletSettings());
+	const b = firstTask(convexity(), settings());
+	assert.notEqual(paragraphKey(a), paragraphKey(b));
+	assert.match(a.sig, /\|bullets\|/);
+});
+
+test("renderNote: a bullet-format result becomes ordinary outline bullets (2 or 4 spaces of indentation both work)", () => {
+	const sources = BULLETS_EN.sources.map((s) => B(s)) as any;
+	const out = rendered([H("Sorting", 2), { t: "paragraph", format: "bullets", text: BULLETS_EN.text, sources }]);
+	assert.equal(out, [
+		"- ## Sorting",
+		"\t- Comparison sorts: three classic algorithms",
+		"\t\t- **Bubble sort**: repeatedly swaps neighbours",
+		"\t\t- **Merge sort**: splits, sorts both halves, merges",
+		"\t\t- **Quick sort**: partitions around a pivot",
+		"\t- Lower bound: $\\Omega(n \\log n)$ comparisons in the worst case",
+		"\t\t> [!quote]- Source bullets (4)",
+		"\t\t> - Bubble sort: repeatedly swaps neighbours",
+		"\t\t> - Merge sort: splits, sorts both halves, merges",
+		"\t\t> - Quick sort: partitions around a pivot",
+		"\t\t> - Comparison sorts need Ω(n log n) comparisons in the worst case",
+		"",
+	].join("\n"));
+	const wide = rendered([H("S", 2), { t: "paragraph", format: "bullets", text: "- Oben\n    - Unten\n        - Ganz unten", sources: [] }]);
+	assert.equal(wide, "- ## S\n\t- Oben\n\t\t- Unten\n\t\t\t- Ganz unten\n");
+});
+
+test("bullets: end to end - sources become one structured list in place; hand edits keep their indentation", async () => {
+	const m = model({ plan: () => planAll(), write: () => BULLETS_DE.text, verify: () => allYes(4) });
+	let edited = "";
+	const out = await liveRewrite(convexity(), "Notes", {
+		generate: async () => "",
+		options: opts(),
+		cache: new Map(),
+		paragraphs: { chat: m.chat, settings: bulletSettings() },
+		show: async (run) => {
+			await new Promise<void>((resolve) => { const off = run.subscribe(() => run.phase === "done" && (off(), resolve())); });
+			assert.equal(run.rows[0].text, BULLETS_DE.text);
+			run.edit(0, "- Oben\n\t- Unten  \n   - Auch unten\n- Zweiter  Punkt");
+			edited = run.rows[0].text;
+			return { action: "save", results: run.results() };
+		},
+	});
+	assert.equal(edited, "- Oben\n  - Unten\n   - Auch unten\n- Zweiter Punkt"); // the user's own indentation is kept (a tab counts as two spaces)
+	assert.deepEqual(out.map((n) => n.t), ["heading", "paragraph"]);
+	assert.equal((out[1] as any).format, "bullets");
+	assert.match(rendered(out), /^- ## Convexity\n\t- Oben\n\t\t- Unten\n\t\t\t- Auch unten\n\t- Zweiter Punkt\n/); // 2 and 3 spaces are two different levels
+});
+
+test("normalizeText: a bullet list keeps its indentation, prose loses it", () => {
+	assert.equal(normalizeText("paragraph", "- A\n\t- B   b\n    - C\n\nText   mit   Lücken"), "- A\n  - B b\n    - C\n\nText mit Lücken");
+	assert.equal(normalizeText("fact", "  viele   Leerzeichen \n hier "), "viele Leerzeichen hier");
 });

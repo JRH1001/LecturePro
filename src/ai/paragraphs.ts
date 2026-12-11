@@ -6,13 +6,14 @@ import { t } from "../i18n";
 import { hasMath, termsKey } from "../math";
 import { Flag, checkParagraph, score, splitSentences } from "./ground";
 import {
-	cleanParagraph,
+	cleanFor,
 	defaultPlan,
 	parsePlan,
 	parseVerdict,
 	planPrompt,
 	revisePrompt,
 	verifyPrompt,
+	maxItems,
 	writePrompt,
 } from "./paragraph-prompts";
 import { ParaSource, ParagraphResult, ParagraphSettings, ParagraphTask, Plan, Stage, pipelineFor } from "./paragraph-types";
@@ -103,7 +104,7 @@ function sourcesOf(nodes: Node[], members: number[]): ParaSource[] {
 
 /** The paragraphs an export would write (empty = nothing to do). Items carry the structured task in `group`. */
 export function planParagraphs(nodes: Node[], o: RewriteOptions, s: ParagraphSettings, model = ""): PlannedItem[] {
-	const sig = `${s.quality}|${s.thinking ? "think" : "plain"}|${model}`;
+	const sig = `${s.quality}|${s.thinking ? "think" : "plain"}|${s.format}|${model}`;
 	return groupNodes(nodes, { maxBullets: s.maxBullets, maxWords: MAX_WORDS, include: includeFor(o.targets) }).map((g) => {
 		const sources = sourcesOf(nodes, g.members);
 		const joined = sources.map((x) => x.text).join("\n");
@@ -114,6 +115,7 @@ export function planParagraphs(nodes: Node[], o: RewriteOptions, s: ParagraphSet
 			passthrough: g.passthrough,
 			math: hasMath(joined, o.terms),
 			...(o.terms?.length ? { terms: o.terms } : {}),
+			format: s.format,
 			sig,
 		};
 		return { index: g.members[0], kind: "paragraph", task: { text: sources.map((x) => `${"  ".repeat(x.depth)}• ${x.text}`).join("\n"), topic: g.trail.join(" > ") || undefined, style: "bullet" }, group };
@@ -171,7 +173,7 @@ export async function writeParagraph(task: ParagraphTask, d: PipelineDeps): Prom
 	let plan: Plan | undefined;
 	if (pipe.plan && task.sources.length >= 2) {
 		try {
-			plan = parsePlan(await ask("plan", planPrompt(task), 500), task.sources.map((s) => s.id));
+			plan = parsePlan(await ask("plan", planPrompt(task), 500), task.sources.map((s) => s.id), maxItems(task.format));
 		} catch (e) {
 			if (!(e instanceof AiError) || e.status !== undefined || e.message !== t("aiErrEmpty")) throw e; // only an empty plan answer is forgiven
 		}
@@ -201,10 +203,11 @@ export async function writeParagraph(task: ParagraphTask, d: PipelineDeps): Prom
 		return { text, flags, score: score(flags) };
 	};
 
-	let best = await examine(cleanParagraph(await ask("write", writePrompt(task, plan), writeBudget(task))), true);
+	const clean = cleanFor(task.format);
+	let best = await examine(clean(await ask("write", writePrompt(task, plan), writeBudget(task))), true);
 	let current = best;
 	for (let round = 0; round < pipe.revisions && worthRevising(current.flags); round++) {
-		const revised = cleanParagraph(await ask("revise", revisePrompt(task, current.text, current.flags, plan), writeBudget(task)));
+		const revised = clean(await ask("revise", revisePrompt(task, current.text, current.flags, plan), writeBudget(task)));
 		if (!revised) break;
 		current = await examine(revised, true);
 		if (current.score < best.score) best = current;
@@ -253,7 +256,7 @@ export function placeParagraphs(nodes: Node[], placed: Placed[]): Node[] {
 	nodes.forEach((n, i) => {
 		const p = first.get(i);
 		if (p) {
-			out.push({ t: "paragraph", text: p.text, sources: p.group.members.map((m) => nodes[m] as BulletNode), ...(p.flags?.length ? { flags: p.flags } : {}) });
+			out.push({ t: "paragraph", text: p.text, format: p.group.format, sources: p.group.members.map((m) => nodes[m] as BulletNode), ...(p.flags?.length ? { flags: p.flags } : {}) });
 			for (const k of p.group.passthrough) out.push(nodes[k]);
 		} else if (!consumed.has(i) && !moved.has(i)) out.push(n);
 	});

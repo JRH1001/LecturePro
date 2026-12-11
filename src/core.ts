@@ -350,7 +350,7 @@ export type Node =
 	| BulletNode
 	| { t: "image"; key: string; pageIndex: number; rect: number[] | null }
 	/** Paragraph mode: the bullets of a section written as continuous text (Markdown: paragraphs and short lists). */
-	| { t: "paragraph"; text: string; sources: BulletNode[]; flags?: Flag[] };
+	| { t: "paragraph"; text: string; format?: "bullets" | "prose"; sources: BulletNode[]; flags?: Flag[] };
 
 export interface Built {
 	title?: string;
@@ -493,12 +493,24 @@ export function renderNote(b: Built, meta: Meta, imageLinks: Map<string, string>
 			}
 		} else if (n.t === "bullet") li(hBase + n.depth, decorate(n.tag, n.text) + (mode === "all" ? pl(n.page) : "") + orig(n));
 		else if (n.t === "paragraph") {
-			// every paragraph is one list item (the outline stays foldable); a short list inside it becomes sub-items
-			let top = -1;
-			for (const block of n.text.split(/\n{2,}/).map((b) => b.trim()).filter(Boolean)) {
-				const lines = block.split("\n");
-				if (lines.every((l) => /^-\s+/.test(l))) for (const l of lines) li(top >= 0 ? top + 1 : hBase, l.replace(/^-\s+/, ""));
-				else top = li(hBase, lines.join(" "));
+			if (n.format === "bullets")
+				// a structured bullet list: the indentation of the text is the depth in the outline
+			{
+				const rows = n.text.split("\n").map((line) => {
+					const m = /^( *)- (.*)$/.exec(line);
+					return { indent: m ? m[1].length : 0, text: m ? m[2] : line.trim() };
+				});
+				const steps = [...new Set(rows.map((r) => r.indent).filter((i) => i > 0))].sort((a, b) => a - b); // 2 or 4 spaces: the order of the indents is the depth
+				for (const r of rows) li(hBase + (r.indent ? steps.indexOf(r.indent) + 1 : 0), r.text);
+			}
+			else {
+				// every paragraph is one list item (the outline stays foldable); a short list inside it becomes sub-items
+				let top = -1;
+				for (const block of n.text.split(/\n{2,}/).map((b) => b.trim()).filter(Boolean)) {
+					const lines = block.split("\n");
+					if (lines.every((l) => /^-\s+/.test(l))) for (const l of lines) li(top >= 0 ? top + 1 : hBase, l.replace(/^-\s+/, ""));
+					else top = li(hBase, lines.join(" "));
+				}
 			}
 			if (mode === "all") out[out.length - 1] += [...new Set(n.sources.map((s) => s.page).filter(Boolean))].map((p) => pl(p)).join("");
 			if (meta.paragraphSources !== false && n.sources.length) {

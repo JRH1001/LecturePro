@@ -5,7 +5,7 @@ import { cleanOutput } from "./ai/prompts";
 import { AiConn, listModels, makeGenerate } from "./ai/providers";
 import { MODEL_PRESETS, ProfileId, ProfilePref, detectProfile } from "./ai/profiles";
 import { AiMode, Provider, Targets } from "./ai/types";
-import type { Quality } from "./ai/paragraph-types";
+import type { ParagraphFormat, Quality } from "./ai/paragraph-types";
 import { Key, t } from "./i18n";
 import { defaultPython } from "./ai/local-t5";
 import { ModelPickModal } from "./modals";
@@ -132,6 +132,13 @@ export function renderAiSettings(app: App, p: LecturePro, el: HTMLElement, redra
 	);
 	if (ai.mode === "paragraphs") {
 		const para = ai.paragraph;
+		new Setting(el).setName(t("paraFormat")).setDesc(t("paraFormatDesc")).addDropdown((d) =>
+			d
+				.addOption("bullets", t("paraFormatBullets"))
+				.addOption("prose", t("paraFormatProse"))
+				.setValue(para.format)
+				.onChange((v) => ((para.format = v as ParagraphFormat), save()))
+		);
 		new Setting(el).setName(t("paraQuality")).setDesc(t("paraQualityDesc")).addDropdown((d) =>
 			d
 				.addOption("fast", t("paraQualityFast"))

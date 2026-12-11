@@ -2,6 +2,10 @@
 
 All notable changes. Versions follow `manifest.json`; releases are tagged with the plain version number.
 
+## 0.18.0
+- **Output form of the section mode: structured bullets (new default) or continuous text.** With bullets the notes stay a bullet list: what belongs together becomes one top-level bullet with sub-bullets (up to three levels), duplicates are merged, logical order, defined terms in bold, compact wording. Own plan, prompts and cleaning for the list form; the same fidelity checks and pipeline; in the note they are ordinary outline bullets. Hand edits keep their indentation.
+- The mode is now called *Per section* (it was *Per paragraph*). New setting and dropdown in the export dialog: output form.
+
 ## 0.17.0
 - **Paragraph mode.** Instead of rewriting every bullet on its own, the marked bullets of each section are written into continuous, structured text – only from the bullets. Per paragraph a pipeline of model calls: plan (grouping and order) → write → verify (sentence by sentence against the bullets) → revise with the exact list of problems; the best version wins. Quality levels *Fast / Balanced / Thorough* (1–2 / 3–5 / 3–7 calls); optional **thinking** (the model's own reasoning; falls back when unsupported or when the budget is used up).
 - **Hallucination checks** without a model: invented numbers or a mostly new text reject the paragraph (the bullets stay); changed formulas, unbacked sentences, dropped bullets/numbers and bloated text are warnings shown in the activity center and trigger a revision.

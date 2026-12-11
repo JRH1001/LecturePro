@@ -167,6 +167,13 @@ export class ExportModal extends Modal {
 				.setValue(this.settings.ai.mode)
 				.onChange((v) => ((this.settings.ai.mode = v as Settings["ai"]["mode"]), this.save()))
 		);
+		new Setting(box).setName(t("paraFormat")).setDesc(t("paraFormatDesc")).addDropdown((d) =>
+			d
+				.addOption("bullets", t("paraFormatBullets"))
+				.addOption("prose", t("paraFormatProse"))
+				.setValue(this.settings.ai.paragraph.format)
+				.onChange((v) => ((this.settings.ai.paragraph.format = v as Settings["ai"]["paragraph"]["format"]), this.save()))
+		);
 		toggle("optAiReview", "optAiReviewDesc", "aiReview");
 		toggle("optImages", "optImagesDesc", "images");
 		new Setting(box)

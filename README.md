@@ -2,6 +2,9 @@
 
 Turn your Zotero highlights into a ready-made lecture summary in Obsidian – structured like hand-written notes, with clean LaTeX formulas and quiet source references. The core is purely algorithmic; **AI is optional** (local or cloud), and every AI result is checked against your own bullets.
 
+
+Works best with [Zotflow-lecture](https://github.com/JRH1001/zotflow-lecture) for a stable preset.
+
 🇩🇪 [Deutsche Version](README.de.md) · The interface and the generated notes come in **English and German** (setting “Language”, default: same as Obsidian).
 
 ## Features

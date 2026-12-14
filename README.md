@@ -1,33 +1,36 @@
 # Lecture Pro
 
-Zotero highlights → a ready-made lecture summary in Obsidian. With Ollama, huggingface, ChatGPT and other integration. BUT ALSO just algorithmic import, if you (understandably) doubt AI. (But dw, even with AI, you keep full control and can recheck everything before any action happens).
-
-Works best with [Zotflow-lecture](https://github.com/JRH1001/zotflow-lecture) for a stable preset.
+Turn your Zotero highlights into a ready-made lecture summary in Obsidian – structured like hand-written notes, with clean LaTeX formulas and quiet source references. The core is purely algorithmic; **AI is optional** (local or cloud), and every AI result is checked against your own bullets.
 
 🇩🇪 [Deutsche Version](README.de.md) · The interface and the generated notes come in **English and German** (setting “Language”, default: same as Obsidian).
 
 ## Features
- 
+
 **From highlights to notes**
 - **Colors are roles.** Highlights carry structure (title, headings 1–4), underlines carry content (fact, bold, definition, example, open question); sticky notes take digressions, rectangles take images. Every color can get every role.
 - **Notes like hand-written ones.** A foldable outline (`- ## Heading`, content indented below); a bullet list inside one highlight is split into real bullets; text that PDFs capture twice is cleaned up; images are cropped from the PDF; Zotero tags and a source footer are added. Existing notes are never overwritten.
 - **Flexible export.** Everything, a page range, or ticked sections (from title highlights or the PDF's table of contents) – one note per section. See [Export dialog](#export-dialog).
 - **Local or web Zotero.** Desktop (local API) or tablet/phone (web API, WebDAV for images). Keys are kept in Obsidian's SecretStorage.
- 
+
 **Formulas and references**
 - **[Formulas as LaTeX](#formulas-as-latex).** `x^{1-p}`, `\sum`, `x²`, `∑ x_i`, `E = mc^2` become clean `$…$` automatically (rule based, instant); an optional AI step handles what rules cannot decide; own terms such as `integral => \int` extend the recognition.
-- **Quiet source references.** A footnote, a small superscript page number or a hidden comment instead of a visible “p. 3” – or make the heading itself the link.
- 
+- **[Quiet source references](#source-references).** A footnote, a small superscript page number or a hidden comment instead of a visible “p. 3” – or make the heading itself the link.
+
 **Optional AI** (off by default; local with Ollama or a local T5 server, or a cloud/own server)
-- **Per bullet** A fragment you marked in the middle of a sentence becomes a compact, standalone bullet.
-- **Per section** The bullets under a heading are combined into **one structured bullet list** (or continuous text): grouped, merged, logically ordered. Plan → write → verify → revise, three quality levels, optional model thinking.
+- **[Per bullet](#per-bullet-default-mode).** A fragment you marked in the middle of a sentence becomes a compact, standalone bullet.
+- **[Per section](#section-mode-bullets-or-paragraphs).** The bullets under a heading are combined into **one structured bullet list** (or continuous text): grouped, merged, logically ordered. Plan → write → verify → revise, three quality levels, optional model thinking.
 - **No hallucinated notes.** Numbers, formulas and abbreviations must survive; invented numbers reject a result; unbacked sentences and dropped bullets are flagged; if anything looks wrong your original stays, and the source bullets can be kept in a folded callout.
-- **Activity center** Live progress with elapsed time and time left, results listed as they arrive and **editable by hand while the rest still runs**, stop / minimize, history, side-by-side review with the changes marked.
-- **Providers and models** Ollama, Hugging Face, OpenAI-compatible servers (LM Studio, llama.cpp, vLLM), local T5; tuned profiles for Qwen and Gemma.
- 
+- **[Activity center](#activity-center).** Live progress with elapsed time and time left, results listed as they arrive and **editable by hand while the rest still runs**, stop / minimize, history, side-by-side review with the changes marked.
+- **[Providers and models](#providers-and-models).** Ollama, Hugging Face, OpenAI-compatible servers (LM Studio, llama.cpp, vLLM), local T5; tuned profiles for Qwen 3 / 3.5 and Gemma 4.
+
 **Also**
 - English and German interface and notes · fast image export · tests that run without Obsidian.
 
+## Quick start
+1. [Install](#installation) the plugin, enter your Zotero connection and click **Test connection**.
+2. In the Zotero reader mark while you listen: **underline** facts (Alt+2, color 1), **highlight** slide titles (Alt+1, colors 1–4). See [Workflow](#workflow-during-the-lecture).
+3. Afterwards: ribbon icon 🎓 or command **Import lecture from Zotero** → Enter.
+4. Optional: in the export dialog (*Advanced*) switch on *AI rewriting* and choose *Per bullet* or *Per section*.
 
 ## Installation
 1. Download `main.js` and `manifest.json` from the [latest release](../../releases/latest) into a new folder `<vault>/.obsidian/plugins/lecture-pro/` (or install with [BRAT](https://github.com/TfTHacker/obsidian42-brat) using this repository, or build from source, see Development).
@@ -88,9 +91,52 @@ After picking the lecture a dialog appears. **Enter = create right away** (one n
 
 **Sections** come either from the **title highlights** (key 7; content before the first title = “… (Preamble)”) or from the **table of contents of the PDF** (bookmarks; level selectable, the PDF is loaded for this). Nothing is preselected unless only one section has content. For **one combined note from several chapters** use “Pages”.
 
-More options (remembered as defaults): include images · **image resolution** (Low 144 dpi · Standard 216 dpi · High 288 dpi · Very high 432 dpi; oversized crops are limited automatically) · page links (none / on headings / on every bullet) · source footer · use Zotero tags · target folder · open note.
+More options (remembered as defaults): include images · **image resolution** (Low 144 dpi · Standard 216 dpi · High 288 dpi · Very high 432 dpi; oversized crops are limited automatically) · **source references** (see [Source references](#source-references)) · source footer · use Zotero tags · target folder · open note.
 
-## Section mode: bullets or paragraphs (optional)
+## Source references
+The proof that a statement comes from page N of the PDF (a link that makes Zotero open that page) should not clutter the note. Two settings: *Page links* decides **where** (none / on headings / on every bullet; a section-mode result gets one reference for all its pages) and *Look of the references* decides **how**:
+- **Footnote** (default): only a small superscript number behind the text. The link sits in the footnote, which Obsidian shows on hover and collects at the end of the note (one footnote per page, shared by all bullets of that page).
+- **Small superscript page number:** the page number itself is the link, small and raised.
+- **Hidden:** an Obsidian comment (`%%…%%`): invisible in reading view and live preview, there as proof in the source (not clickable).
+- **Visible:** “p. 3” as a link behind the text, as before.
+
+*Heading itself as link* additionally makes the heading text the link, so nothing extra stands behind headings at all (it replaces the chosen look for headings only).
+
+## Formulas as LaTeX
+No time to type perfect LaTeX during a lecture? Type it sloppily (or not at all) and let the plugin clean it up. Both steps run on export, in the highlights, comments and notes:
+
+1. **Rule based, instant, no AI** (on by default, “Format formulas as LaTeX automatically”): recognizes `x^{1-p}`, `\sum_{i=1}^{n} x_i`, `E = mc^2`, `p<1`, `x_i`, `(a+b)^2 = a^2 + 2ab + b^2` as well as PDF leftovers like `x²`, `σ²`, `∑`, `≤`, `√` and writes them as `$…$`. Unicode symbols and Greek letters become LaTeX commands, spelled-out `alpha` inside a formula becomes `\alpha`, `%` becomes `\%` (it would start a MathJax comment). Prose, `snake_case`, code, links and anything already in `$…$` are left alone; running it twice changes nothing.
+2. **AI for the rest** (on by default, “Format remaining formulas with AI”, needs a chat model such as Ollama / Hugging Face / OpenAI-compatible – not T5): passages that still contain formula-like content afterwards (`alpha <= 1`, `sum x_i`, `U = R I`, formulas torn apart by the PDF such as `x 1−p`) go to the model with the instruction to **only change the notation**. This also works when “AI rewriting” is off, and covers every kind of passage (open questions, short comments, …). If nothing is left over, no model is called.
+
+**Your own terms** (Settings → Lecture Pro → Formulas): one entry per line, either `term` or `term => \latex`, e.g. `integral => \int`, `int => \int`, `lim => \lim`, `dx`. Case does not matter, one word per term, `#` starts a comment. With a LaTeX target the term is replaced inside recognized formulas (`int_0^1 f(x) dx` → `$\int_0^1 f(x) dx$`) and the AI may write it that way (`integral` = `int` = `\int` = `∫` for the safety net). A term without target is a hint: passages containing it go to the AI, and inside a formula it stays as typed. A term alone in prose is never turned into a formula by the rules.
+
+**Safety net:** the answer is only used if, after ignoring the notation (`x²` = `x^{2}`, `∑` = `\sum`, `1/n` = `\frac{1}{n}`), the words, letters and numbers are identical, the `$` are balanced and no `$$` block or `\( \)` appears. Otherwise the original is kept. The review dialog shows the changes like any other AI change.
+
+## AI (optional)
+Everything in this chapter is **off by default**. Switch it on per export under *Advanced → AI rewriting*; the model is configured under Settings → Lecture Pro → AI rewriting. There are two ways to use a model:
+
+| Mode | What it does | Good for |
+|---|---|---|
+| **Per bullet** (default) | rewrites every fact/example on its own, so that a fragment becomes a standalone bullet | quick clean-up; small or fast models |
+| **Per section** | combines the bullets under a heading into a structured bullet list or continuous text | finished, readable notes; chat models |
+
+Both follow the same principle: **the model only gets your own text, its answer is checked against it, and whatever looks wrong is dropped in favor of your original.** The AI step for formulas (see [Formulas as LaTeX](#formulas-as-latex)) is independent of both and also works when AI rewriting is off.
+
+### Per bullet (default mode)
+On export, each highlighted **fact and example** can be rewritten on its own, so that a fragment you marked in the middle of a sentence becomes grammatical and understandable without the PDF.
+
+**Which style? (analysis of the four German note-taking styles)**
+
+| Style | Verdict |
+|---|---|
+| Telegram style (only content words) | **not offered** – drops too much; relations (“causes”, “is limited by”) become ambiguous |
+| Nominal style (nouns instead of verbs) | used for **headings** – ideal for titles, but hides the relation in facts |
+| Elliptical + block style (drop what the reader can restore, keep the key verb/relation) | **default for facts and examples** (“Bullet”) – compact, still correct and standalone |
+| Complete sentence | optional (“Full sentence”) – safest for standalone reading, but longest |
+
+**What gets rewritten:** facts and examples by default; headings (nominal style), comments/image captions and sticky-note lines can be added in the settings. Passages shorter than N words (default 3) are skipped.
+
+### Section mode: bullets or paragraphs
 Instead of rewriting every bullet on its own, the **section mode** combines the marked bullets of each section into **one structured piece of notes** – only from your bullets. Choose *Rewriting mode → Per section* in the export dialog or in the settings (needs a chat model: Ollama, Hugging Face, OpenAI-compatible; not T5). The **output form** decides what comes out:
 
 - **Structured bullets (default):** the notes stay a bullet list, but a cleaned-up one: what belongs together becomes one top-level bullet with sub-bullets (details, conditions, examples, your own remarks, up to three levels), duplicates are merged, the order is logical (definition → properties → example → consequence), defined terms are **bold**, the wording is compact and telegram-like instead of full sentences. In the note they are ordinary outline bullets, so folding and navigation work as usual.
@@ -110,30 +156,18 @@ Everything below (grouping, pipeline, checks, activity center) works the same fo
 
 **Hallucination checks.** Besides the verifier, every text goes through rule based checks without a model: a number that is not in the bullets or a text that mostly consists of new words **rejects the paragraph** (your bullets stay as they are); a changed formula, a sentence made of unbacked words, a dropped bullet (or a dropped number/formula) and a text much longer than the bullets are reported as **warnings** next to the result in the activity center and trigger a revision. Nothing is silently invented or lost: with *Keep the source bullets* (default) every paragraph is followed by a folded callout with the original bullets.
 
-**In the activity center** each group (paragraph or bullet list) is a row: source bullets on the left, the text on the right, the current step (planning / writing / verifying / revising), the number of model calls and the findings as ⚠ lines. You can edit a paragraph by hand (Ctrl/Cmd+Enter saves, Enter writes a line break), switch it off (the bullets stay) or **write it again** (a clearly different version; the last two versions are given to the model). Paragraph mode always runs in the activity center.
+**In the activity center** each group (paragraph or bullet list) is a row: source bullets on the left, the text on the right, the current step (planning / writing / verifying / revising), the number of model calls and the findings as ⚠ lines. You can edit a paragraph by hand (Ctrl/Cmd+Enter saves, Enter writes a line break), switch it off (the bullets stay) or **write it again** (a clearly different version; the last two versions are given to the model). Section mode always runs in the activity center.
 
-## Formulas as LaTeX
-No time to type perfect LaTeX during a lecture? Type it sloppily (or not at all) and let the plugin clean it up. Both steps run on export, in the highlights, comments and notes:
+### Activity center
+On by default (“Activity center while the AI works” in the export dialog). The dialog opens as soon as the AI starts and shows what is going on – the phase (e.g. “Starting the local server …”), a progress bar, **elapsed time, average time per passage, estimated time left**, the counts (rewritten / unchanged / failed / by hand) and the model. All passages that go to the model are listed up front and fill with their **results as soon as they are ready**. You can **edit any passage by hand right away** while the rest is still running – a passage you wrote yourself is no longer given to the model, and your wording is never overwritten. Buttons: *Stop* (running passages finish, the rest stays as it was), *Minimize* (a notice shows the progress; click it, or use the command **Open activity center**, to come back), *Stop and save*. The command also lists the **recent activity** of this session (note, outcome, duration, counts). Without a review at the end (“Review AI changes before saving” off) the dialog closes by itself when the AI is done, and your hand edits are saved; if the AI cannot be reached it says why, and you can still save the originals plus your edits. Switch the center off to get a plain progress notice and the review only after the AI is done.
 
-1. **Rule based, instant, no AI** (on by default, “Format formulas as LaTeX automatically”): recognizes `x^{1-p}`, `\sum_{i=1}^{n} x_i`, `E = mc^2`, `p<1`, `x_i`, `(a+b)^2 = a^2 + 2ab + b^2` as well as PDF leftovers like `x²`, `σ²`, `∑`, `≤`, `√` and writes them as `$…$`. Unicode symbols and Greek letters become LaTeX commands, spelled-out `alpha` inside a formula becomes `\alpha`, `%` becomes `\%` (it would start a MathJax comment). Prose, `snake_case`, code, links and anything already in `$…$` are left alone; running it twice changes nothing.
-2. **AI for the rest** (on by default, “Format remaining formulas with AI”, needs a chat model such as Ollama / Hugging Face / OpenAI-compatible – not T5): passages that still contain formula-like content afterwards (`alpha <= 1`, `sum x_i`, `U = R I`, formulas torn apart by the PDF such as `x 1−p`) go to the model with the instruction to **only change the notation**. This also works when “AI rewriting” is off, and covers every kind of passage (open questions, short comments, …). If nothing is left over, no model is called.
+### Review before saving
+On by default. When the AI is done, the activity center (or, with the center off, a dialog) shows **the original on the left and the AI version on the right, with the changes marked** (removed words struck through on the left, added words highlighted on the right). Per passage you can **use** it, **edit** it by hand, or have it **rewritten again** (a new wording, never a repeat of an earlier one). Buttons: *Save note*, *Use originals* (discard the AI result) and *Cancel*. Your decisions are remembered for the session, so a re-export proposes your final wording. Switch it off in the export dialog (“Review AI changes before saving”) to save the AI result directly.
 
-**Your own terms** (Settings → Lecture Pro → Formulas): one entry per line, either `term` or `term => \latex`, e.g. `integral => \int`, `int => \int`, `lim => \lim`, `dx`. Case does not matter, one word per term, `#` starts a comment. With a LaTeX target the term is replaced inside recognized formulas (`int_0^1 f(x) dx` → `$\int_0^1 f(x) dx$`) and the AI may write it that way (`integral` = `int` = `\int` = `∫` for the safety net). A term without target is a hint: passages containing it go to the AI, and inside a formula it stays as typed. A term alone in prose is never turned into a formula by the rules.
+### Safety net
+In per bullet mode the model gets one passage at a time (plus the nearest heading as context) with (nearly) deterministic sampling. The answer is only used if numbers, formulas, symbols and ALL-CAPS abbreviations of the original survive, no new numbers appear, and it is not a refusal, an echo of the prompt or absurdly long – otherwise the **original text is kept**. If the provider is unreachable, the note is exported with the originals. Optionally keep the original as a hidden `%%comment%%`. “Test model” in the settings rewrites a sample sentence. Results are cached for the session, so re-exports are instant.
 
-**Safety net:** the answer is only used if, after ignoring the notation (`x²` = `x^{2}`, `∑` = `\sum`, `1/n` = `\frac{1}{n}`), the words, letters and numbers are identical, the `$` are balanced and no `$$` block or `\( \)` appears. Otherwise the original is kept. The review dialog shows the changes like any other AI change.
-
-## AI rewriting (optional)
-Off by default. On export, each highlighted **fact and example** can be rewritten on its own, so that a fragment you marked in the middle of a sentence becomes grammatical and understandable without the PDF. Enable it in the export dialog (“Advanced → AI rewriting”); configure it under Settings → Lecture Pro → AI rewriting.
-
-**Which style? (analysis of the four German note-taking styles)**
-
-| Style | Verdict |
-|---|---|
-| Telegram style (only content words) | **not offered** – drops too much; relations (“causes”, “is limited by”) become ambiguous |
-| Nominal style (nouns instead of verbs) | used for **headings** – ideal for titles, but hides the relation in facts |
-| Elliptical + block style (drop what the reader can restore, keep the key verb/relation) | **default for facts and examples** (“Bullet”) – compact, still correct and standalone |
-| Complete sentence | optional (“Full sentence”) – safest for standalone reading, but longest |
-
+### Providers and models
 **Providers** (choose under *Provider*; the model is selectable, “Choose” lists what the server offers):
 - **Ollama (local)** – recommended; everything stays on your computer. Tuned for **Qwen 3.5 35B-A3B** (`qwen3.5:35b-a3b`: fast because only about 3B parameters are active per token, but the whole model must fit in memory) and **Gemma 4** (`gemma4:12b`, `gemma4:26b`, `gemma4:e4b`, `gemma4:31b`) – see “Model profiles”. Pick one under *Model preset*, then run `ollama pull <name>` once.
 - **Hugging Face (Inference Providers)** – OpenAI-compatible chat router (`router.huggingface.co/v1`), needs a token with the “Make calls to Inference Providers” permission. The highlighted text is sent to Hugging Face.
@@ -141,7 +175,7 @@ Off by default. On export, each highlighted **fact and example** can be rewritte
 - **T5 (local, Python server)** – see below; runs T5-family models fully on your computer.
 - **T5 / text-to-text endpoint (experimental)** – posts `{"inputs": …}` to an endpoint URL (`{model}` is replaced), e.g. your own Hugging Face Inference Endpoint. Honest note: the free HF router usually no longer serves T5, I could not confirm T5 in Ollama, and Flan-T5 is weak for German and tends to copy the prompt – instruction-tuned chat models are the better choice for this task.
 
-### Local T5 (own computer, no cloud)
+#### Local T5 (own computer, no cloud)
 Provider **“T5 (local, Python server)”** runs a T5-family model on your computer. The plugin ships a small server (`t5_server.py`, listens on `127.0.0.1` only) and starts it for you (desktop app only).
 
 1. Install Python 3 and, once, the packages: `python -m pip install transformers torch sentencepiece`
@@ -157,13 +191,50 @@ Everything stays on your computer; no text is sent anywhere. If the server canno
 - **Ollama:** a small fixed context (4096 tokens; large defaults waste memory and a changed context reloads the model) and the model stays loaded for 30 minutes (loading a 20 GB model per passage would be absurd).
 - Answers wrapped in markdown (`**…**`) are unwrapped. All other models are sent exactly as before.
 
-**What gets rewritten:** facts and examples by default; headings (nominal style), comments/image captions and sticky-note lines can be added in the settings. Passages shorter than N words (default 3) are skipped.
+## Settings reference
+**Export dialog** (the options under *Advanced* are remembered as defaults):
 
-**Activity center (on by default, “Activity center while the AI works” in the export dialog):** the dialog opens as soon as the AI starts and shows what is going on – the phase (e.g. “Starting the local server …”), a progress bar, **elapsed time, average time per passage, estimated time left**, the counts (rewritten / unchanged / failed / by hand) and the model. All passages that go to the model are listed up front and fill with their **results as soon as they are ready**. You can **edit any passage by hand right away** while the rest is still running – a passage you wrote yourself is no longer given to the model, and your wording is never overwritten. Buttons: *Stop* (running passages finish, the rest stays as it was), *Minimize* (a notice shows the progress; click it, or use the command **Open activity center**, to come back), *Stop and save*. The command also lists the **recent activity** of this session (note, outcome, duration, counts). Without a review at the end (“Review AI changes before saving” off) the dialog closes by itself when the AI is done, and your hand edits are saved; if the AI cannot be reached it says why, and you can still save the originals plus your edits. Switch the center off to get a plain progress notice and the review only after the AI is done.
+| Option | Default | Effect |
+|---|---|---|
+| Include images | on | crop rectangle annotations from the PDF |
+| Image resolution | Standard (216 dpi) | Low 144 · Standard 216 · High 288 · Very high 432 dpi |
+| Split bullet lists | on | one highlight over several bullets → real bullets |
+| Page links | none | where [source references](#source-references) go: none / on headings / on every bullet |
+| Look of the references | Footnote | footnote · small superscript · hidden · visible |
+| Heading itself as link | off | heading text is the link, nothing extra behind it |
+| Source footer | on | link to the PDF, date, page range |
+| Use Zotero tags | on | the PDF's Zotero tags become `#tags` |
+| Target folder | language dependent | where notes are created |
+| Open note after creating | on | |
+| Format formulas as LaTeX automatically | on | rule based, no AI |
+| Format remaining formulas with AI | on | needs a chat model; works without AI rewriting |
+| AI rewriting | off | master switch for rewriting |
+| Rewriting mode | Per bullet | Per bullet / Per section |
+| Output form | Structured bullets | section mode only: structured bullets / continuous text |
+| AI rewriting style | Bullet | per bullet mode: Bullet / Full sentence |
+| Review AI changes before saving | on | wait for your decision in the activity center |
+| Activity center while the AI works | on | live progress and editable results |
 
-**Review before saving (on by default):** when the AI is done, the activity center (or, with the center off, a dialog) shows **the original on the left and the AI version on the right, with the changes marked** (removed words struck through on the left, added words highlighted on the right). Per passage you can **use** it, **edit** it by hand, or have it **rewritten again** (a new wording, never a repeat of an earlier one). Buttons: *Save note*, *Use originals* (discard the AI result) and *Cancel*. Your decisions are remembered for the session, so a re-export proposes your final wording. Switch it off in the export dialog (“Review AI changes before saving”) to save the AI result directly.
+**Settings → Lecture Pro:**
 
-**Safety net (no hallucinated notes):** the model gets one passage at a time (plus the nearest heading as context) with temperature 0. The answer is only used if numbers, formulas, symbols and ALL-CAPS abbreviations of the original survive, no new numbers appear, and it is not a refusal, an echo of the prompt or absurdly long – otherwise the **original text is kept**. If the provider is unreachable, the note is exported with the originals. Optionally keep the original as a hidden `%%comment%%`. “Test model” in the settings rewrites a sample sentence. Results are cached for the session, so re-exports are instant.
+| Section | What you set |
+|---|---|
+| Language | Automatic (follows Obsidian) / Deutsch / English – also for the generated notes |
+| Zotero connection | mode Local / Web, API key, user ID, WebDAV URL/user/password, **Test connection** |
+| Defaults | default tags, target folder |
+| AI rewriting (optional) | provider (default Ollama), server URL, token/API key, model, model preset, model profile · **rewriting mode**, **output form**, **quality** (default Balanced), **thinking** (off), **bullets per group** (8), **keep source bullets** (on) · what gets rewritten (facts and examples on; headings, comments, notes off), minimum length (3 words), parallel requests (2), keep original as hidden comment (off), **Test model** · for local T5: Python path, automatic start, setup check |
+| Formulas | own terms and notation (`integral => \int`) |
+| Colors | one table for highlights, one for underlines (roles: title, heading 1–4, fact, bold, definition, example, open question, ignore) |
+
+## Commands
+- **Import lecture from Zotero** (also the ribbon icon 🎓) – opens the lecture picker and the export dialog.
+- **Open activity center** – brings back a minimized run, or shows the recent activity of this session.
+
+## Privacy
+- AI is **off by default**. Without it, nothing leaves your computer except the requests to your own Zotero (local API, or the Zotero web API / WebDAV you configured).
+- **Ollama** and **local T5** run on your computer; no text is sent anywhere else.
+- **Hugging Face** and **OpenAI-compatible servers** that are not on your machine receive the text they are asked to process: per bullet, the marked passage and its nearest heading; in section mode, the bullets of a section with the heading trail (more text per request, several requests per group).
+- The plugin makes network requests only through the Zotero connection and the model server you set up. API keys and the WebDAV password are stored in Obsidian's SecretStorage, per device – not in the vault and not in `data.json`.
 
 ## Output format (like hand-written notes)
 `# Heading 1` is a real heading. Levels 2–4 are **indented list headings** (`- ## …`, `\t- ### …`, `\t\t- #### …`), and the content is indented one step below – so everything can be folded in Obsidian.
@@ -179,12 +250,13 @@ Everything stays on your computer; no text is sent anywhere. If the server canno
 - At the end: link to the PDF in Zotero, date of the first highlight, page range. The PDF’s Zotero tags become `#tags`.
 
 ## Development
-`npm ci && npm test && npm run build` (details: [CONTRIBUTING.md](CONTRIBUTING.md), changes: [CHANGELOG.md](CHANGELOG.md)). License: MIT.
+`npm ci && npm test && npm run build`; `npm run bench` times the CPU-heavy parts and image crops (details: [CONTRIBUTING.md](CONTRIBUTING.md), changes: [CHANGELOG.md](CHANGELOG.md)). License: MIT.
 
 ```
 .github/            CI (tests + build on every push), release workflow, issue/PR templates
 src/                plugin source (TypeScript); src/ai/ = optional AI part
 test/               tests, run without Obsidian; test/fixtures/ = real PDFs and mock servers
+bench/              `npm run bench`: timings for before/after a performance change
 tools/              t5_server.py, the optional local T5 server (bundled into main.js)
 manifest.json       plugin metadata; versions.json maps plugin version -> minimum Obsidian version
 esbuild.config.mjs  bundler (npm run dev = watch, npm run build = production)

@@ -4,6 +4,29 @@ Zotero highlights → a ready-made lecture summary in Obsidian. With Ollama, hug
 
 🇩🇪 [Deutsche Version](README.de.md) · The interface and the generated notes come in **English and German** (setting “Language”, default: same as Obsidian).
 
+## Features
+ 
+**From highlights to notes**
+- **Colors are roles.** Highlights carry structure (title, headings 1–4), underlines carry content (fact, bold, definition, example, open question); sticky notes take digressions, rectangles take images. Every color can get every role.
+- **Notes like hand-written ones.** A foldable outline (`- ## Heading`, content indented below); a bullet list inside one highlight is split into real bullets; text that PDFs capture twice is cleaned up; images are cropped from the PDF; Zotero tags and a source footer are added. Existing notes are never overwritten.
+- **Flexible export.** Everything, a page range, or ticked sections (from title highlights or the PDF's table of contents) – one note per section. See [Export dialog](#export-dialog).
+- **Local or web Zotero.** Desktop (local API) or tablet/phone (web API, WebDAV for images). Keys are kept in Obsidian's SecretStorage.
+ 
+**Formulas and references**
+- **[Formulas as LaTeX](#formulas-as-latex).** `x^{1-p}`, `\sum`, `x²`, `∑ x_i`, `E = mc^2` become clean `$…$` automatically (rule based, instant); an optional AI step handles what rules cannot decide; own terms such as `integral => \int` extend the recognition.
+- **[Quiet source references](#source-references).** A footnote, a small superscript page number or a hidden comment instead of a visible “p. 3” – or make the heading itself the link.
+ 
+**Optional AI** (off by default; local with Ollama or a local T5 server, or a cloud/own server)
+- **[Per bullet](#per-bullet-default-mode).** A fragment you marked in the middle of a sentence becomes a compact, standalone bullet.
+- **[Per section](#section-mode-bullets-or-paragraphs).** The bullets under a heading are combined into **one structured bullet list** (or continuous text): grouped, merged, logically ordered. Plan → write → verify → revise, three quality levels, optional model thinking.
+- **No hallucinated notes.** Numbers, formulas and abbreviations must survive; invented numbers reject a result; unbacked sentences and dropped bullets are flagged; if anything looks wrong your original stays, and the source bullets can be kept in a folded callout.
+- **[Activity center](#activity-center).** Live progress with elapsed time and time left, results listed as they arrive and **editable by hand while the rest still runs**, stop / minimize, history, side-by-side review with the changes marked.
+- **[Providers and models](#providers-and-models).** Ollama, Hugging Face, OpenAI-compatible servers (LM Studio, llama.cpp, vLLM), local T5; tuned profiles for Qwen 3 / 3.5 and Gemma 4.
+ 
+**Also**
+- English and German interface and notes · fast image export · tests that run without Obsidian.
+
+
 ## Installation
 1. Download `main.js` and `manifest.json` from the [latest release](../../releases/latest) into a new folder `<vault>/.obsidian/plugins/lecture-pro/` (or install with [BRAT](https://github.com/TfTHacker/obsidian42-brat) using this repository, or build from source, see Development).
 2. Obsidian: Settings → Community plugins → enable *Lecture Pro*.

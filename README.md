@@ -2,7 +2,7 @@
 
 Zotero highlights → a ready-made lecture summary in Obsidian. With Ollama, huggingface, ChatGPT and other integration. BUT ALSO just algorithmic import, if you (understandably) doubt AI. (But dw, even with AI, you keep full control and can recheck everything before any action happens).
 
-Works best with [Zotflow-lecture](https://github.com/JRH1001/zotflow-lecture) for an stable preset.
+Works best with [Zotflow-lecture](https://github.com/JRH1001/zotflow-lecture) for a stable preset.
 
 🇩🇪 [Deutsche Version](README.de.md) · The interface and the generated notes come in **English and German** (setting “Language”, default: same as Obsidian).
 

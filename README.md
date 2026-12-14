@@ -16,14 +16,14 @@ Works best with [Zotflow-lecture](https://github.com/JRH1001/zotflow-lecture) fo
  
 **Formulas and references**
 - **[Formulas as LaTeX](#formulas-as-latex).** `x^{1-p}`, `\sum`, `x²`, `∑ x_i`, `E = mc^2` become clean `$…$` automatically (rule based, instant); an optional AI step handles what rules cannot decide; own terms such as `integral => \int` extend the recognition.
-- **[Quiet source references](#source-references).** A footnote, a small superscript page number or a hidden comment instead of a visible “p. 3” – or make the heading itself the link.
+- **Quiet source references.** A footnote, a small superscript page number or a hidden comment instead of a visible “p. 3” – or make the heading itself the link.
  
 **Optional AI** (off by default; local with Ollama or a local T5 server, or a cloud/own server)
-- **[Per bullet](#per-bullet-default-mode).** A fragment you marked in the middle of a sentence becomes a compact, standalone bullet.
-- **[Per section](#section-mode-bullets-or-paragraphs).** The bullets under a heading are combined into **one structured bullet list** (or continuous text): grouped, merged, logically ordered. Plan → write → verify → revise, three quality levels, optional model thinking.
+- **Per bullet** A fragment you marked in the middle of a sentence becomes a compact, standalone bullet.
+- **Per section** The bullets under a heading are combined into **one structured bullet list** (or continuous text): grouped, merged, logically ordered. Plan → write → verify → revise, three quality levels, optional model thinking.
 - **No hallucinated notes.** Numbers, formulas and abbreviations must survive; invented numbers reject a result; unbacked sentences and dropped bullets are flagged; if anything looks wrong your original stays, and the source bullets can be kept in a folded callout.
-- **[Activity center](#activity-center).** Live progress with elapsed time and time left, results listed as they arrive and **editable by hand while the rest still runs**, stop / minimize, history, side-by-side review with the changes marked.
-- **[Providers and models](#providers-and-models).** Ollama, Hugging Face, OpenAI-compatible servers (LM Studio, llama.cpp, vLLM), local T5; tuned profiles for Qwen 3 / 3.5 and Gemma 4.
+- **Activity center** Live progress with elapsed time and time left, results listed as they arrive and **editable by hand while the rest still runs**, stop / minimize, history, side-by-side review with the changes marked.
+- **Providers and models** Ollama, Hugging Face, OpenAI-compatible servers (LM Studio, llama.cpp, vLLM), local T5; tuned profiles for Qwen and Gemma.
  
 **Also**
 - English and German interface and notes · fast image export · tests that run without Obsidian.

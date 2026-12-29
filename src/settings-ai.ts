@@ -96,12 +96,14 @@ export function renderAiSettings(app: App, p: LecturePro, el: HTMLElement, redra
 			});
 		});
 	if (ai.provider !== "t5" && ai.provider !== "t5local") {
-		const label: Record<ProfileId, Key> = { qwen35: "profQwen", gemma4: "profGemma", generic: "profDefault" };
+		const label: Record<ProfileId, Key> = { qwen35: "profQwen", gemma4: "profGemma", granite4: "profGranite", mistral3: "profMistral", generic: "profDefault" };
 		new Setting(el).setName(t("aiProfile")).setDesc(t("aiProfileDesc")).addDropdown((d) =>
 			d
 				.addOption("auto", t("profAuto", t(label[detectProfile(ai.models[ai.provider])])))
 				.addOption("qwen35", t("profQwen"))
 				.addOption("gemma4", t("profGemma"))
+				.addOption("granite4", t("profGranite"))
+				.addOption("mistral3", t("profMistral"))
 				.addOption("generic", t("profGeneric"))
 				.setValue(ai.profile)
 				.onChange((v) => ((ai.profile = v as ProfilePref), save()))

@@ -178,6 +178,30 @@ In per bullet mode the model gets one passage at a time (plus the nearest headin
 - **T5 (local, Python server)** – see below; runs T5-family models fully on your computer.
 - **T5 / text-to-text endpoint (experimental)** – posts `{"inputs": …}` to an endpoint URL (`{model}` is replaced), e.g. your own Hugging Face Inference Endpoint. Honest note: the free HF router usually no longer serves T5, I could not confirm T5 in Ollama, and Flan-T5 is weak for German and tends to copy the prompt – instruction-tuned chat models are the better choice for this task.
 
+#### Local models by hardware
+Pick under *Model preset*, then pull once with `ollama pull <model>`. Needs a current Ollama (0.17.1 or newer).
+
+| RAM | Preset / model | Download | German summarization¹ | German reading¹ | Made-up content² |
+|---|---|---|---|---|---|
+| 4 GB | `qwen3.5:2b-q4_K_M` | 1.9 GB | 31.7 | 57.5 | not tested |
+| 4 GB | `granite4:micro` | 2.1 GB | **36.1** | 54.3 | not tested |
+| 8 GB | `qwen3:4b-instruct-2507-q4_K_M` | 2.5 GB | not tested | 55.4 | not tested³ |
+| 8 GB | `qwen3.5:4b` | 3.4 GB | see⁴ | see⁴ | not tested |
+| 16 GB | `qwen3:8b` | 5.2 GB | 34.5 | 55.4 | 4.8 % |
+| 16 GB | `gemma3:12b` | 8.1 GB | 34.4 | 54.8 | **4.4 %** |
+| 32 GB | `mistral-small3.2:24b` | 15 GB | 36.0 | **64.9** | not tested³ |
+
+¹ [EuroEval](https://euroeval.com) German, snapshot of April 2026: chrF3++ on MLSUM-de and F1 on GermanQuAD, higher is better. Measured on the original weights, not on Ollama's 4-bit builds. The summary score measures closeness to a reference text, not faithfulness.
+² [Vectara hallucination leaderboard](https://github.com/vectara/hallucination-leaderboard), 30 November 2026, English summaries, lower is better.
+³ Related versions were tested: the first Qwen 3 4B 5.7 %, Mistral Small 2501 5.1 %.
+⁴ EuroEval ran Qwen 3.5 4B with thinking **on**; the plugin turns it off, so those scores do not apply.
+
+**Where to start:** 4 GB: Granite 4 Micro. 8 GB: Qwen 3 4B Instruct, then compare with Qwen 3.5 4B. 16 GB: Gemma 3 12B. 32 GB: Mistral Small 3.2. None of these was measured on German lecture notes, so check on your own: `OLLAMA_MODEL=granite4:micro npm run compare`, then read `bench/out/`.
+
+On weak hardware use **Per bullet** mode and set *Parallel requests* to 1. Do not use the plain `qwen3:4b` tag: it always thinks, so rewrites can come back empty.
+
+**Sampling per family** (first attempt / "write it again"): Qwen 0.3 / 0.7, Gemma 0.3 / 1.0, Granite 0 / 0.5, Mistral Small 0.15 / 0.5. All use a 4096-token context per bullet.
+
 #### Local T5 (own computer, no cloud)
 Provider **“T5 (local, Python server)”** runs a T5-family model on your computer. The plugin ships a small server (`t5_server.py`, listens on `127.0.0.1` only) and starts it for you (desktop app only).
 

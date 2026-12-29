@@ -116,6 +116,30 @@ Standardmäßig aus. Beim Export kann jeder markierte **Fakt und jedes Beispiel*
 - **T5 (lokal, Python-Server)** – siehe unten; lässt T5-Modelle komplett auf deinem Rechner laufen.
 - **T5 / Text-zu-Text-Endpoint (experimentell)** – sendet `{"inputs": …}` an eine Endpoint-URL (`{model}` wird ersetzt), z. B. einen eigenen Hugging-Face-Inference-Endpoint. Ehrlicher Hinweis: Der kostenlose HF-Router liefert T5 meist nicht mehr aus, T5 in Ollama konnte ich nicht bestätigen, und Flan-T5 ist für Deutsch schwach und kopiert gern den Prompt – Instruktions-Chatmodelle sind für diese Aufgabe die bessere Wahl.
 
+#### Lokale Modelle nach Hardware
+Unter *Modell-Vorgabe* wählen, dann einmal mit `ollama pull <modell>` laden. Benötigt ein aktuelles Ollama (ab 0.17.1).
+
+| RAM | Vorgabe / Modell | Download | Deutsche Zusammenfassung¹ | Deutsches Leseverständnis¹ | Erfundene Inhalte² |
+|---|---|---|---|---|---|
+| 4 GB | `qwen3.5:2b-q4_K_M` | 1,9 GB | 31,7 | 57,5 | nicht getestet |
+| 4 GB | `granite4:micro` | 2,1 GB | **36,1** | 54,3 | nicht getestet |
+| 8 GB | `qwen3:4b-instruct-2507-q4_K_M` | 2,5 GB | nicht getestet | 55,4 | nicht getestet³ |
+| 8 GB | `qwen3.5:4b` | 3,4 GB | siehe⁴ | siehe⁴ | nicht getestet |
+| 16 GB | `qwen3:8b` | 5,2 GB | 34,5 | 55,4 | 4,8 % |
+| 16 GB | `gemma3:12b` | 8,1 GB | 34,4 | 54,8 | **4,4 %** |
+| 32 GB | `mistral-small3.2:24b` | 15 GB | 36,0 | **64,9** | nicht getestet³ |
+
+¹ [EuroEval](https://euroeval.com) Deutsch, Stand April 2026: chrF3++ auf MLSUM-de und F1 auf GermanQuAD, mehr ist besser. Gemessen an den Originalgewichten, nicht an den 4-Bit-Versionen von Ollama. Der Zusammenfassungswert misst die Nähe zu einem Referenztext, nicht die Quellentreue.
+² [Halluzinations-Ranking von Vectara](https://github.com/vectara/hallucination-leaderboard), 30. November 2026, englische Zusammenfassungen, weniger ist besser.
+³ Verwandte Versionen wurden getestet: das erste Qwen 3 4B mit 5,7 %, Mistral Small 2501 mit 5,1 %.
+⁴ EuroEval hat Qwen 3.5 4B mit **eingeschaltetem** Denkmodus getestet; das Plugin schaltet ihn aus, die Werte gelten hier also nicht.
+
+**Zum Einstieg:** 4 GB: Granite 4 Micro. 8 GB: Qwen 3 4B Instruct, dann mit Qwen 3.5 4B vergleichen. 16 GB: Gemma 3 12B. 32 GB: Mistral Small 3.2. Keines davon wurde an deutschen Vorlesungsnotizen gemessen, also selbst prüfen: `OLLAMA_MODEL=granite4:micro npm run compare`, danach `bench/out/` lesen.
+
+Auf schwacher Hardware den Modus **pro Stichpunkt** nutzen und die parallelen Anfragen auf 1 setzen. Nicht den einfachen Tag `qwen3:4b` verwenden: Er denkt immer, deshalb können die Umformulierungen leer bleiben.
+
+**Sampling je Familie** (erster Versuch / „neu schreiben“): Qwen 0,3 / 0,7, Gemma 0,3 / 1,0, Granite 0 / 0,5, Mistral Small 0,15 / 0,5. Alle mit 4096 Token Kontext pro Stichpunkt.
+
 ### Lokales T5 (eigener Rechner, keine Cloud)
 Der Anbieter **„T5 (lokal, Python-Server)“** lässt ein Modell der T5-Familie auf deinem Rechner laufen. Das Plugin bringt einen kleinen Server mit (`t5_server.py`, lauscht nur auf `127.0.0.1`) und startet ihn für dich (nur Desktop-App).
 

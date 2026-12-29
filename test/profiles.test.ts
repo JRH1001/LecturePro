@@ -15,7 +15,7 @@ test("detectProfile: Qwen 3.x and Gemma 4 names in all common spellings, everyth
 		assert.equal(detectProfile(m), "qwen35", m);
 	for (const m of ["gemma4:12b", "gemma4:26b", "gemma4:e4b", "gemma4:31b", "google/gemma-4-31b-it", "hf.co/x/gemma-4-12b-it-GGUF", "Gemma 4 12B"])
 		assert.equal(detectProfile(m), "gemma4", m);
-	for (const m of ["gemma3:4b", "gemma3n:e4b", "qwen2.5:7b", "llama3.2", "mistral-small3.2", "", "phi4"])
+	for (const m of ["qwen2.5:7b", "llama3.2", "mistral-small4", "granite3.3:8b", "", "phi4"])
 		assert.equal(detectProfile(m), "generic", m);
 });
 
@@ -28,20 +28,37 @@ test("profileFor: automatic detection or a manual override", () => {
 });
 
 test("model presets point at models whose profile is detected, and the default model is one of them", () => {
-	assert.deepEqual(MODEL_PRESETS.map((p) => detectProfile(p.model)), ["qwen35", "gemma4", "gemma4", "gemma4", "gemma4"]);
+	assert.deepEqual(MODEL_PRESETS.map((p) => detectProfile(p.model)), ["qwen35", "gemma4", "gemma4", "gemma4", "gemma4", "qwen35", "qwen35", "granite4", "qwen35", "qwen35", "gemma4", "mistral3"]);
 	assert.ok(MODEL_PRESETS.some((p) => p.model === DEFAULT_AI.models.ollama));
 });
 
 test("profiles: first attempt (nearly) deterministic and cacheable, retry = vendor sampling, no presence penalty for short rewrites", () => {
 	assert.deepEqual([GENERIC.first.temperature, GENERIC.retry.temperature], [0, 0.7]); // unchanged for other models
-	assert.deepEqual(QWEN35.retry, { temperature: 0.7, top_p: 0.8, top_k: 20 });
+	assert.deepEqual(QWEN35.retry, { temperature: 0.7, top_p: 0.8, top_k: 20, presence_penalty: 0 });
 	assert.deepEqual(GEMMA4.retry, { temperature: 1.0, top_p: 0.95, top_k: 64 });
 	for (const p of [QWEN35, GEMMA4]) {
 		assert.ok(p.first.temperature < p.retry.temperature);
 		assert.equal(p.numCtx, 4096);
 		assert.equal(p.keepAlive, "30m");
-		assert.equal("presence_penalty" in p.first, false);
 	}
+});
+
+test("presence penalty: Qwen requests override the 1.5 of the Ollama library models, Gemma stays untouched", () => {
+	assert.equal(QWEN35.first.presence_penalty, 0);
+	assert.equal(QWEN35.retry.presence_penalty, 0);
+	assert.equal("presence_penalty" in GEMMA4.first, false);
+});
+
+test("new families: Gemma 3 shares the Gemma sampling, Granite and Mistral Small follow their vendors", () => {
+	assert.equal(detectProfile("gemma3:12b"), "gemma4");
+	assert.equal(detectProfile("granite4:micro"), "granite4");
+	assert.equal(detectProfile("mistral-small3.2:24b"), "mistral3");
+	assert.equal(profileFor("auto", "granite4:micro").first.temperature, 0);
+	assert.equal(profileFor("auto", "mistral-small3.2:24b").first.temperature, 0.15);
+	for (const p of MODEL_PRESETS) assert.equal(profileFor("auto", p.model).numCtx, 4096, p.model);
+	assert.ok(!MODEL_PRESETS.some((p) => p.model === "qwen3:4b")); // thinking-only tag
+	assert.equal(loadAi({ profile: "granite4" }).profile, "granite4");
+	assert.equal(loadAi({ profile: "mistral3" }).profile, "mistral3");
 });
 
 test("loadAi: profile preference is validated; default Ollama model is Gemma 4", () => {
@@ -97,8 +114,9 @@ test("Ollama: Qwen 3.5 and Gemma 4 get their tuned options; other models are sen
 		assert.equal(q.think, false);
 		assert.equal(q.keep_alive, "30m");
 		assert.equal(q.stream, false);
-		assert.deepEqual(q.options, { temperature: 0.3, num_predict: 160, top_p: 0.8, top_k: 20, num_ctx: 4096 });
-		assert.deepEqual((await bodies("qwen3.5:35b-a3b", 1)).options, { temperature: 0.7, num_predict: 160, top_p: 0.8, top_k: 20, num_ctx: 4096 });
+		assert.deepEqual(q.options, { temperature: 0.3, num_predict: 160, top_p: 0.8, top_k: 20, presence_penalty: 0, num_ctx: 4096 });
+		assert.deepEqual((await bodies("qwen3.5:35b-a3b", 1)).options, { temperature: 0.7, num_predict: 160, top_p: 0.8, top_k: 20, presence_penalty: 0, num_ctx: 4096 });
+		assert.equal((await bodies("qwen3.5:4b")).options.presence_penalty, 0); // low-RAM preset
 
 		const g = await bodies("gemma4:12b");
 		assert.equal(g.keep_alive, "30m");

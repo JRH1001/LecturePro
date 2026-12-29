@@ -88,7 +88,7 @@ export function loadAi(saved: any): AiSettings {
 		provider: PROVIDERS.includes(saved?.provider) ? saved.provider : d.provider,
 		urls: rec("urls"),
 		models: rec("models"),
-		profile: ["auto", "qwen35", "gemma4", "generic"].includes(saved?.profile) ? saved.profile : d.profile,
+		profile: ["auto", "qwen35", "gemma4", "granite4", "mistral3", "generic"].includes(saved?.profile) ? saved.profile : d.profile,
 		mode: saved?.mode === "paragraphs" ? "paragraphs" : "bullets",
 		paragraph: loadParagraph(saved?.paragraph),
 		style: saved?.style === "sentence" ? "sentence" : "bullet",

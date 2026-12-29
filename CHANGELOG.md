@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow `manifest.json`; releases are tagged with the plain version number.
 
+## Unreleased
+- **Presets for low-end hardware:** Qwen 3.5 4B (8 GB RAM) and Qwen 3.5 2B, 4-bit (4 GB RAM), with a model comparison in the README.
+- More presets: Granite 4 Micro, Qwen 3 4B Instruct, Qwen 3 8B, Gemma 3 12B and Mistral Small 3.2, with German and faithfulness benchmarks in the README.
+- New profiles for Granite 4 and Mistral Small 3; Gemma 3 models now use the Gemma profile (before: generic).
+- Fix: Qwen requests to Ollama now send `presence_penalty: 0`. The Ollama library models set 1.5, which applied although the profile meant to leave it off.
+
 ## 0.18.0
 - **Output form of the section mode: structured bullets (new default) or continuous text.** With bullets the notes stay a bullet list: what belongs together becomes one top-level bullet with sub-bullets (up to three levels), duplicates are merged, logical order, defined terms in bold, compact wording. Own plan, prompts and cleaning for the list form; the same fidelity checks and pipeline; in the note they are ordinary outline bullets. Hand edits keep their indentation.
 - The mode is now called *Per section* (it was *Per paragraph*). New setting and dropdown in the export dialog: output form.

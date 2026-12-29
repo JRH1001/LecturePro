@@ -225,7 +225,7 @@ test("Ollama: /api/chat request shape, answer, model list; retries without 'thin
 		reply(res, 200, { message: { role: "assistant", content: "<think>x</think>Kein Stromfluss: Leerlaufspannung = Quellenspannung" } });
 	});
 	try {
-		const out = await makeGenerate(conn("ollama", s.url, "gemma3:4b"), http)(task);
+		const out = await makeGenerate(conn("ollama", s.url, "llama3.2:3b"), http)(task);
 		assert.equal(cleanOutput(out, "bullet"), "Kein Stromfluss: Leerlaufspannung = Quellenspannung");
 		const chats = s.log.filter((l) => l.url === "/api/chat");
 		assert.equal(chats.length, 2); // first with think:false (rejected), then without
